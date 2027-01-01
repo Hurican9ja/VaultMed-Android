@@ -5,8 +5,8 @@ Native **Kotlin + Jetpack Compose** companion app for [**VaultMed**](https://git
 > **Disclaimer:** VaultMed is a document filing system, not a medical tool. Original PDFs and images remain the sole source of truth. It does not provide clinical advice or infer dosages/schedules.
 
 ## Highlights
-- **Care Pocket Heart Design (`v1.2.1`):** Morning Lagoon (Light), Clear Night (OLED slate dark), optional Material You palette (`API 31+`), `Plus Jakarta Sans`, `tabular-nums`, hard `12sp` floor, and unified **5-slot floating pill nav bar** (`Home · Stats · + Add · Family · Settings`).
-- **Fresh-Install Intro & Onboarding:** 3.6s choreographed Care Pocket Heart intro with a synthesized warm F-Major jingle (zero bundled audio files, plays once on fresh install) transitioning into a 4-screen onboarding tour.
+- **Care Pocket Heart Design (`v1.3.0`):** Morning Lagoon (Light), Clear Night (OLED slate dark), optional Material You palette (`API 31+`), `Plus Jakarta Sans`, `tabular-nums`, hard `12sp` floor, and unified **5-slot floating pill nav bar** (`Home · Stats · + Add · Family · Settings`).
+- **Apple-Inspired Onboarding & Intro:** 3.6s choreographed Care Pocket Heart intro with a synthesized warm F-Major 9 electric-piano jingle (zero bundled audio files, plays once on fresh install) morphing seamlessly into 4 bespoke interactive product stages (Family Record Fan, Live AI Scan Beam, Interactive Privacy Mode Demo, Doctor Card & Lab Trend Sparkline).
 - **4 Theme-Synced Home-Screen Widgets (`+34 KB`):**
   1. **Vault Glance (`4×2`)** — report/med counts + Scan/Search/Stats shortcuts
   2. **Today's Meds (`4×2`)** — Morning/Afternoon/Night timeline with one-tap **Mark Taken**

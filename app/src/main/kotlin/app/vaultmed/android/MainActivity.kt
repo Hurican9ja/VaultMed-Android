@@ -32,7 +32,6 @@ import app.vaultmed.android.data.SupabaseProvider
 import app.vaultmed.android.ui.auth.AccessDeniedScreen
 import app.vaultmed.android.ui.auth.BiometricHelper
 import app.vaultmed.android.ui.auth.BootScreen
-import app.vaultmed.android.ui.auth.FreshInstallIntroScreen
 import app.vaultmed.android.ui.auth.LockScreen
 import app.vaultmed.android.ui.auth.LoginScreen
 import app.vaultmed.android.ui.auth.OrientationScreen
@@ -118,25 +117,19 @@ class MainActivity : FragmentActivity() {
                         AuthGate.Booting -> BootScreen()
 
                         AuthGate.SignedOut -> {
-                            val signedOutStep = when {
-                                !state.prefs.hasSeenIntro && !showTourOverlay -> "intro"
-                                !state.prefs.hasSeenOrientation || showTourOverlay -> "tour"
-                                else -> "login"
-                            }
+                            val showOnboarding = !state.prefs.hasSeenIntro || !state.prefs.hasSeenOrientation || showTourOverlay
                             AnimatedContent(
-                                targetState = signedOutStep,
+                                targetState = showOnboarding,
                                 transitionSpec = {
-                                    fadeIn(tween(340)) togetherWith fadeOut(tween(240))
+                                    fadeIn(tween(300)) togetherWith fadeOut(tween(220))
                                 },
                                 label = "signedOutFlow",
-                            ) { step ->
-                                when (step) {
-                                    "intro" -> FreshInstallIntroScreen(
-                                        onFinished = viewModel::completeFreshIntro,
-                                    )
-
-                                    "tour" -> OrientationScreen(
+                            ) { onboarding ->
+                                if (onboarding) {
+                                    OrientationScreen(
                                         replayMode = showTourOverlay && state.prefs.hasSeenOrientation,
+                                        playFreshIntro = !state.prefs.hasSeenIntro && !showTourOverlay,
+                                        onFreshIntroDone = viewModel::completeFreshIntro,
                                         onCreateAccount = {
                                             startSignupFromTour = true
                                             showTourOverlay = false
@@ -152,8 +145,8 @@ class MainActivity : FragmentActivity() {
                                             viewModel.completeOrientation()
                                         },
                                     )
-
-                                    else -> LoginScreen(
+                                } else {
+                                    LoginScreen(
                                         busy = state.authBusy,
                                         errorMessage = state.authError,
                                         otpSentToEmail = state.otpSentToEmail,
