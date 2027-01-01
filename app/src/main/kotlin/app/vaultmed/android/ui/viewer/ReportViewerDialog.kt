@@ -142,8 +142,8 @@ fun ReportViewerDialog(
                 localFile = file
                 loading = false
             }
-            .onFailure { err ->
-                errorMsg = err.message ?: "Could not load file."
+            .onFailure {
+                errorMsg = "Couldn't load this file right now. Check your connection and try again."
                 loading = false
             }
     }
@@ -179,8 +179,8 @@ fun ReportViewerDialog(
             }.onSuccess { bmp ->
                 currentBitmap = bmp
                 if (bmp == null) errorMsg = "Unsupported image format."
-            }.onFailure { err ->
-                errorMsg = err.message ?: "Could not render file."
+            }.onFailure {
+                errorMsg = "Couldn't render this preview. Try opening it externally."
             }
         }
     }
