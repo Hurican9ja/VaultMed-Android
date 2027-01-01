@@ -370,7 +370,7 @@ fun OrientationScreen(
                             }
                         }
 
-                        // Exact Care Pocket Heart icon lifting smoothly upward into Slide 1
+                        // Option B Lagoon Shield + Coral Cross lifting seamlessly upward into Slide 1
                         Canvas(
                             modifier = Modifier
                                 .size(108.dp)
@@ -383,26 +383,34 @@ fun OrientationScreen(
                                     alpha = introTileAlpha.value
                                 },
                         ) {
-                            val s = size.minDimension / 32f
+                            val s = size.minDimension / 108f
                             scale(scaleX = s, scaleY = s, pivot = Offset.Zero) {
                                 drawRoundRect(
-                                    color = lagoonColor,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(Color(0xFF1791A4), Color(0xFF0C6170)),
+                                        start = Offset.Zero,
+                                        end = Offset(108f, 108f),
+                                    ),
                                     topLeft = Offset.Zero,
-                                    size = Size(32f, 32f),
-                                    cornerRadius = CornerRadius(8.8f, 8.8f),
+                                    size = Size(108f, 108f),
+                                    cornerRadius = CornerRadius(29f, 29f),
                                 )
-                                if (introPocketAlpha.value > 0.01f) {
-                                    translate(top = introPocketY.value) {
-                                        drawPath(
-                                            path = carePocketPath(),
-                                            color = Color.White.copy(alpha = introPocketAlpha.value),
-                                        )
+                                scale(scaleX = 1.15f, scaleY = 1.15f, pivot = Offset(54f, 53.5f)) {
+                                    if (introPocketAlpha.value > 0.01f) {
+                                        translate(top = introPocketY.value * 2.2f) {
+                                            drawPath(
+                                                path = carePocketPath(),
+                                                color = Color.White.copy(alpha = introPocketAlpha.value),
+                                            )
+                                        }
                                     }
-                                }
-                                val hs = introHeartScale.value
-                                if (hs > 0.08f) {
-                                    scale(scaleX = hs, scaleY = hs, pivot = Offset(16f, 17.2f)) {
-                                        drawPath(path = careHeartPath(), color = coralColor)
+                                    val hs = introHeartScale.value
+                                    if (hs > 0.08f) {
+                                        translate(top = -1f) {
+                                            scale(scaleX = hs, scaleY = hs, pivot = Offset(54f, 54f)) {
+                                                drawPath(path = careHeartPath(), color = Color(0xFFF06B60))
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -836,7 +844,6 @@ private fun AiScanStage(active: Boolean, reduced: Boolean) {
         Box(
             modifier = Modifier
                 .width(268.dp)
-                .height(210.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, vm.borderStrong, RoundedCornerShape(24.dp)),
@@ -844,7 +851,7 @@ private fun AiScanStage(active: Boolean, reduced: Boolean) {
             // Mock clean paper medical report lines
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -867,7 +874,7 @@ private fun AiScanStage(active: Boolean, reduced: Boolean) {
 
             // Sweeping glowing scan line
             if (!reduced && progress in 0.01f..0.99f) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(modifier = Modifier.matchParentSize()) {
                     val y = size.height * progress
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -1254,31 +1261,16 @@ private fun StageRecordCard(
     }
 }
 
-private fun carePocketPath(): Path = Path().apply {
-    moveTo(8.5f, 8.5f)
-    cubicTo(7.12f, 8.5f, 6f, 9.62f, 6f, 11f)
-    lineTo(6f, 21.5f)
-    cubicTo(6f, 23.16f, 7.34f, 24.5f, 9f, 24.5f)
-    lineTo(23f, 24.5f)
-    cubicTo(24.66f, 24.5f, 26f, 23.16f, 26f, 21.5f)
-    lineTo(26f, 13.5f)
-    cubicTo(26f, 11.84f, 24.66f, 10.5f, 23f, 10.5f)
-    lineTo(15.5f, 10.5f)
-    cubicTo(14.88f, 10.5f, 14.31f, 10.2f, 13.96f, 9.7f)
-    lineTo(13.54f, 9.1f)
-    cubicTo(13.19f, 8.72f, 12.69f, 8.5f, 12.16f, 8.5f)
-    close()
-}
+private fun carePocketPath(): Path =
+    androidx.compose.ui.graphics.vector.PathParser()
+        .parsePathString(
+            "M54,25C54,25 40.5,29.8 33.5,31.2C31.4,31.6 30,33.4 30,35.5V51.8C30,65.4 39.2,76.4 52.2,81.4C53.4,81.9 54.6,81.9 55.8,81.4C68.8,76.4 78,65.4 78,51.8V35.5C78,33.4 76.6,31.6 74.5,31.2C67.5,29.8 54,25 54,25Z",
+        )
+        .toPath()
 
-private fun careHeartPath(): Path = Path().apply {
-    moveTo(16f, 21.7f)
-    cubicTo(15.72f, 21.7f, 15.46f, 21.59f, 15.27f, 21.4f)
-    cubicTo(12.75f, 19f, 11.1f, 17.3f, 11.1f, 15.35f)
-    cubicTo(11.1f, 13.86f, 12.24f, 12.7f, 13.68f, 12.7f)
-    cubicTo(14.58f, 12.7f, 15.42f, 13.14f, 16f, 13.86f)
-    cubicTo(16.58f, 13.14f, 17.42f, 12.7f, 18.32f, 12.7f)
-    cubicTo(19.76f, 12.7f, 20.9f, 13.86f, 20.9f, 15.35f)
-    cubicTo(20.9f, 17.3f, 19.25f, 19f, 16.73f, 21.4f)
-    cubicTo(16.54f, 21.59f, 16.28f, 21.7f, 16f, 21.7f)
-    close()
-}
+private fun careHeartPath(): Path =
+    androidx.compose.ui.graphics.vector.PathParser()
+        .parsePathString(
+            "M50.5,41.5H57.5C58.6,41.5 59.5,42.4 59.5,43.5V48.5H64.5C65.6,48.5 66.5,49.4 66.5,50.5V57.5C66.5,58.6 65.6,59.5 64.5,59.5H59.5V64.5C59.5,65.6 58.6,66.5 57.5,66.5H50.5C49.4,66.5 48.5,65.6 48.5,64.5V59.5H43.5C42.4,59.5 41.5,58.6 41.5,57.5V50.5C41.5,49.4 42.4,48.5 43.5,48.5H48.5V43.5C48.5,42.4 49.4,41.5 50.5,41.5Z",
+        )
+        .toPath()

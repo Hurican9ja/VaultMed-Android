@@ -441,10 +441,10 @@ object WidgetData {
  * with razor-sharp rendering and minimal memory.
  */
 object WidgetArt {
-    private const val POCKET_PATH =
-        "M8.5,8.5C7.12,8.5 6,9.62 6,11V21.5C6,23.16 7.34,24.5 9,24.5H23C24.66,24.5 26,23.16 26,21.5V13.5C26,11.84 24.66,10.5 23,10.5H15.5C14.88,10.5 14.31,10.2 13.96,9.7L13.54,9.1C13.19,8.72 12.69,8.5 12.16,8.5H8.5Z"
-    private const val HEART_PATH =
-        "M16,21.7C15.72,21.7 15.46,21.59 15.27,21.4C12.75,19 11.1,17.3 11.1,15.35C11.1,13.86 12.24,12.7 13.68,12.7C14.58,12.7 15.42,13.14 16,13.86C16.58,13.14 17.42,12.7 18.32,12.7C19.76,12.7 20.9,13.86 20.9,15.35C20.9,17.3 19.25,19 16.73,21.4C16.54,21.59 16.28,21.7 16,21.7Z"
+    private const val SHIELD_PATH =
+        "M54,25C54,25 40.5,29.8 33.5,31.2C31.4,31.6 30,33.4 30,35.5V51.8C30,65.4 39.2,76.4 52.2,81.4C53.4,81.9 54.6,81.9 55.8,81.4C68.8,76.4 78,65.4 78,51.8V35.5C78,33.4 76.6,31.6 74.5,31.2C67.5,29.8 54,25 54,25Z"
+    private const val CROSS_PATH =
+        "M50.5,41.5H57.5C58.6,41.5 59.5,42.4 59.5,43.5V48.5H64.5C65.6,48.5 66.5,49.4 66.5,50.5V57.5C66.5,58.6 65.6,59.5 64.5,59.5H59.5V64.5C59.5,65.6 58.6,66.5 57.5,66.5H50.5C49.4,66.5 48.5,65.6 48.5,64.5V59.5H43.5C42.4,59.5 41.5,58.6 41.5,57.5V50.5C41.5,49.4 42.4,48.5 43.5,48.5H48.5V43.5C48.5,42.4 49.4,41.5 50.5,41.5Z"
 
     private fun px(context: Context, dp: Float): Int =
         (dp * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
@@ -455,22 +455,31 @@ object WidgetArt {
         val canvas = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Rounded Lagoon container matching app icon tile
-        paint.color = palette.iconTile
+        // Smooth Morning Lagoon gradient container matching launcher icon
+        paint.shader = android.graphics.LinearGradient(
+            0f, 0f, size.toFloat(), size.toFloat(),
+            0xFF1791A4.toInt(), 0xFF0C6170.toInt(),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
         val r = size * 0.28f
         canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
+        paint.shader = null
 
-        val scale = size / 32f
+        val s = size / 108f
         canvas.save()
-        canvas.scale(scale, scale)
+        canvas.scale(s, s)
+        canvas.translate(54f, 53.5f)
+        canvas.scale(1.18f, 1.18f)
+        canvas.translate(-54f, -53.5f)
 
         runCatching {
-            val pocket = PathParser.createPathFromPathData(POCKET_PATH)
+            val shield = PathParser.createPathFromPathData(SHIELD_PATH)
             paint.color = 0xFFFFFFFF.toInt()
-            canvas.drawPath(pocket, paint)
-            val heart = PathParser.createPathFromPathData(HEART_PATH)
-            paint.color = palette.coralHeart
-            canvas.drawPath(heart, paint)
+            canvas.drawPath(shield, paint)
+            canvas.translate(0f, -1f)
+            val cross = PathParser.createPathFromPathData(CROSS_PATH)
+            paint.color = 0xFFF06B60.toInt()
+            canvas.drawPath(cross, paint)
         }
         canvas.restore()
         return bmp
