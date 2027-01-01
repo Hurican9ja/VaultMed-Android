@@ -120,6 +120,7 @@ fun LoginScreen(
         CarePocketHeartMark(
             modifier = Modifier.size(72.dp),
             playEntrance = true,
+            interactive = true,
         )
         Spacer(Modifier.height(16.dp))
         Text(
@@ -435,6 +436,7 @@ fun LockScreen(
         CarePocketHeartMark(
             modifier = Modifier.size(68.dp),
             playEntrance = true,
+            interactive = true,
         )
         Spacer(Modifier.height(16.dp))
         Text(

@@ -506,7 +506,10 @@ fun OrientationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CarePocketHeartMark(modifier = Modifier.size(26.dp))
+                            CarePocketHeartMark(
+                                modifier = Modifier.size(26.dp),
+                                interactive = true,
+                            )
                             Text(
                                 text = "VaultMed",
                                 style = MaterialTheme.typography.titleMedium,
@@ -771,7 +774,11 @@ private fun FamilyPocketStage(active: Boolean, reduced: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    CarePocketHeartMark(modifier = Modifier.size(34.dp))
+                    CarePocketHeartMark(
+                        modifier = Modifier.size(34.dp),
+                        playEntrance = true,
+                        interactive = true,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Family Vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Synced & ready offline", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
