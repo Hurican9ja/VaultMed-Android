@@ -108,6 +108,9 @@ SUPABASE_ANON_KEY=your-publishable-or-anon-key
 
 # Optional: leave blank to disable in-app update checks
 UPDATE_GITHUB_REPO=YOUR_GITHUB_USER/VaultMed-Releases
+
+# Optional: your deployed VaultMed web app's AI proxy endpoint
+AI_EXTRACT_URL=https://your-vaultmed-app.vercel.app/api/ai-extract
 ```
 
 ### 2. Configure a Signing Key (Recommended)

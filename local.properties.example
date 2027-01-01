@@ -9,3 +9,7 @@ SUPABASE_ANON_KEY=your-publishable-or-anon-key
 # Optional: Public GitHub Releases repo for built-in in-app APK updates (e.g. YourName/VaultMed-Releases)
 # Leave blank to disable the in-app updater check.
 UPDATE_GITHUB_REPO=
+
+# Optional: Your deployed web app's /api/ai-extract endpoint for AI Auto-Fill & Ask AI
+# Example: https://your-vaultmed-app.vercel.app/api/ai-extract
+AI_EXTRACT_URL=

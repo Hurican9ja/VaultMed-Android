@@ -327,7 +327,7 @@ fun LoginScreen(
 
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "Only approved family emails can access records. Syncs with vault-med.vercel.app.",
+            text = "Only approved family emails can access records. Syncs securely with your VaultMed web app.",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

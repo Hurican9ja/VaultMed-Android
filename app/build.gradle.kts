@@ -38,6 +38,7 @@ android {
     buildConfigField("String", "UPDATE_GITHUB_REPO", "\"$updateRepo\"")
     buildConfigField("String", "SUPABASE_URL", "\"${localProp("SUPABASE_URL")}\"")
     buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProp("SUPABASE_ANON_KEY")}\"")
+    buildConfigField("String", "AI_EXTRACT_URL", "\"${localProp("AI_EXTRACT_URL")}\"")
   }
 
   signingConfigs {

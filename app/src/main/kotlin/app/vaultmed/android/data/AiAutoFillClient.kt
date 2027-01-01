@@ -2,6 +2,7 @@ package app.vaultmed.android.data
 
 import android.content.Context
 import android.util.Base64
+import app.vaultmed.android.BuildConfig
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +30,8 @@ data class ExtractedReportFields(
 )
 
 object AiAutoFillClient {
-    private const val ENDPOINT = "https://vault-med.vercel.app/api/ai-extract"
+    private val endpoint: String
+        get() = BuildConfig.AI_EXTRACT_URL.trim()
     private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     private const val MAX_INLINE_BYTES = 4_500_000L
 
@@ -97,7 +99,10 @@ QUESTION: $question
                 putJsonArray("inlineParts") {}
             }.toString()
 
-            val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+            val endpointUrl = endpoint.ifBlank {
+                error("AI endpoint isn't configured in this build. Set AI_EXTRACT_URL in local.properties.")
+            }
+            val conn = (URL(endpointUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = 35_000
@@ -175,7 +180,10 @@ QUESTION: $question
                 }
             }.toString()
 
-            val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+            val endpointUrl = endpoint.ifBlank {
+                error("AI endpoint isn't configured in this build. Set AI_EXTRACT_URL in local.properties.")
+            }
+            val conn = (URL(endpointUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = 45_000
