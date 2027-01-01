@@ -36,7 +36,7 @@ Shares the exact same Supabase backend, RLS rules, and design system as the [**V
 
 ## Screenshots
 
-Captured on a Nothing Phone (1) running `v1.3.2` (sample mock data only):
+Captured on a Nothing Phone (1) running `v1.3.2` :
 
 <table>
   <tr>
