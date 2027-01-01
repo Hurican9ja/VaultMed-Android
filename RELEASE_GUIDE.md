@@ -2,10 +2,10 @@
 
 VaultMed checks GitHub Releases once per day (and anytime via **Settings → App Updates → Check for Updates**).
 
-By default it checks:
-`https://api.github.com/repos/Hurican9ja/VaultMed-Releases/releases/latest`
+When `UPDATE_GITHUB_REPO` is set in `local.properties`, VaultMed checks:
+`https://api.github.com/repos/YOUR_GITHUB_USER/VaultMed-Releases/releases/latest`
 
-> Keep this releases repo **public and APK-only** (zero source code, zero secrets). You can override the repo slug in `local.properties`:
+> Keep your releases repo **public and APK-only** (zero source code, zero secrets). Set it in `local.properties`:
 > ```properties
 > UPDATE_GITHUB_REPO=your-username/your-releases-repo
 > ```
@@ -48,7 +48,7 @@ Create a new GitHub Release tagged **`v1.0.0`** (matching `versionName`) and att
    {
      "versionCode": 15,
      "versionName": "1.0.0",
-     "apkUrl": "https://github.com/Hurican9ja/VaultMed-Releases/releases/download/v1.0.0/VaultMed-v1.0.0.apk",
+     "apkUrl": "https://github.com/YOUR_GITHUB_USER/VaultMed-Releases/releases/download/v1.0.0/VaultMed-v1.0.0.apk",
      "sha256": "<64-char-lowercase-sha256>",
      "notes": "Initial public release of VaultMed Android."
    }
