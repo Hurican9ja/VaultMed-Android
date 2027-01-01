@@ -268,6 +268,20 @@ fun HomeTab(
         }
     }
     val mode = state.prefs.frontendMode
+    if (mode == FrontendMode.CHAT) {
+        WhatsAppChatScreen(
+            state = state,
+            onSwitchToBento = { onModeChange(FrontendMode.DEFAULT) },
+            onOpenDoc = onOpenDoc,
+            onShareDoc = onShareDoc,
+            onOpenDoctorCard = onOpenDoctorCard,
+            onOpenAddSheet = onOpenAddSheet,
+            onOpenMedicines = onOpenMedicines,
+            onAskAi = onAskAi,
+            onClearAi = onClearAi,
+        )
+        return
+    }
     val isFiltering = state.searchQuery.isNotBlank() ||
         state.activeFilter != DocFilter.ALL
 
@@ -719,18 +733,6 @@ fun HomeTab(
                         }
                     }
                 }
-            } else if (mode == FrontendMode.CHAT) {
-                chatFeedContent(
-                    state = state,
-                    selectedThreadId = state.selectedMemberId,
-                    onSelectThread = onSelectMember,
-                    onSwitchToBento = { onModeChange(FrontendMode.DEFAULT) },
-                    onOpenDoc = onOpenDoc,
-                    onShareDoc = onShareDoc,
-                    onOpenDoctorCard = onOpenDoctorCard,
-                    onAskAi = onAskAi,
-                    onOpenAddSheet = onOpenAddSheet,
-                )
             } else if (showAllTimeline) {
                 item {
                     VaultSectionHeader(
