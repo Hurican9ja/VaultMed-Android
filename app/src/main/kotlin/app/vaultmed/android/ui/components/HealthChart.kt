@@ -1,6 +1,11 @@
 package app.vaultmed.android.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -56,10 +61,28 @@ fun AnimatedTrendChart(
     val vm = LocalVaultMedColors.current
     val haptic = LocalHapticFeedback.current
     val reduced = prefersReducedMotion(LocalContext.current)
+    val perfTier = rememberPerfTier()
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
     val progress = remember(values) { Animatable(if (reduced) 1f else 0f) }
     var activeIdx by remember(values) { mutableIntStateOf(values.lastIndex.coerceAtLeast(0)) }
+
+    // Subtle breathing halo on the selected/latest endpoint dot (FULL tier + motion allowed only)
+    val haloPulse: Float = if (!reduced && perfTier == PerfTier.FULL) {
+        val inf = rememberInfiniteTransition(label = "sparkHalo")
+        val p by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "sparkHaloProgress",
+        )
+        p
+    } else {
+        0f
+    }
 
     LaunchedEffect(values, reduced) {
         activeIdx = values.lastIndex.coerceAtLeast(0)
@@ -213,6 +236,11 @@ fun AnimatedTrendChart(
                     val center = Offset(toX(i), toY(v))
                     val isSelected = i == clampedActive
                     if (isSelected) {
+                        if (haloPulse > 0f) {
+                            val ringR = (9f + haloPulse * 11f).dp.toPx()
+                            val ringAlpha = (1f - haloPulse) * 0.30f
+                            drawCircle(color = vm.coralAccent.copy(alpha = ringAlpha), radius = ringR, center = center)
+                        }
                         drawCircle(color = vm.coralAccent.copy(alpha = 0.22f), radius = 12.dp.toPx(), center = center)
                         drawCircle(color = vm.coralAccent, radius = 6.dp.toPx(), center = center)
                         drawCircle(color = surface, radius = 2.4.dp.toPx(), center = center)

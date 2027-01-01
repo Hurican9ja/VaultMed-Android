@@ -7,6 +7,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -91,7 +97,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,6 +112,7 @@ import app.vaultmed.android.data.docTypeLabel
 import app.vaultmed.android.data.formatPrettyDate
 import app.vaultmed.android.ui.components.AnimatedTrendChart
 import app.vaultmed.android.ui.components.DocFilterStrip
+import app.vaultmed.android.ui.components.PerfTier
 import app.vaultmed.android.ui.components.RollingNumberText
 import app.vaultmed.android.ui.components.StaggeredEntry
 import app.vaultmed.android.ui.components.DocumentRowCard
@@ -118,6 +127,8 @@ import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.VaultSearchBar
 import app.vaultmed.android.ui.components.VaultSectionHeader
 import app.vaultmed.android.ui.components.VaultSpace
+import app.vaultmed.android.ui.components.prefersReducedMotion
+import app.vaultmed.android.ui.components.rememberPerfTier
 import app.vaultmed.android.ui.main.VaultUiState
 import app.vaultmed.android.ui.theme.LocalVaultMedColors
 import app.vaultmed.android.ui.theme.categoryColors
@@ -162,6 +173,30 @@ private fun monthDayShort(isoDate: String): Pair<String, String> {
     val m = parts.getOrNull(1)?.toIntOrNull()?.minus(1)?.let { MONTH_NAMES_SHORT.getOrNull(it) } ?: "DUE"
     val d = parts.getOrNull(2)?.toIntOrNull()?.toString() ?: "—"
     return m to d
+}
+
+private fun daysUntilIso(isoDate: String): Int? {
+    val parts = isoDate.trim().take(10).split("-")
+    if (parts.size < 3) return null
+    val y = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull()?.minus(1) ?: return null
+    val d = parts[2].toIntOrNull() ?: return null
+    val target = Calendar.getInstance().apply {
+        set(Calendar.YEAR, y)
+        set(Calendar.MONTH, m)
+        set(Calendar.DAY_OF_MONTH, d)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return ((target.timeInMillis - today.timeInMillis) / 86_400_000L).toInt()
 }
 
 private fun greetingForHour(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -685,40 +720,17 @@ fun HomeTab(
                     }
                 }
             } else if (mode == FrontendMode.CHAT) {
-                item {
-                    VaultSectionHeader(
-                        title = "Family Feed",
-                        actionLabel = "Bento Home",
-                        onActionClick = { onModeChange(FrontendMode.DEFAULT) },
-                    )
-                }
-                val byDate = state.snapshot.documents.groupBy {
-                    it.effectiveDate.takeIf { d -> d.isNotBlank() }?.let(::formatPrettyDate) ?: "Undated"
-                }
-                byDate.forEach { (dateLabel, docs) ->
-                    item {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            Surface(shape = RoundedCornerShape(VaultRadius.Pill), color = vm.subtle) {
-                                Text(
-                                    text = dateLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = VaultSpace.Md, vertical = VaultSpace.Xs),
-                                )
-                            }
-                        }
-                    }
-                    items(docs, key = { it.id }) { doc ->
-                        val memberName = state.memberMap[doc.memberId]?.fullName ?: "Family"
-                        VaultCard(onClick = { onOpenDoc(doc) }) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(memberName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                Text(docTypeLabel(doc.docType), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(doc.displayTitle, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
+                chatFeedContent(
+                    state = state,
+                    selectedThreadId = state.selectedMemberId,
+                    onSelectThread = onSelectMember,
+                    onSwitchToBento = { onModeChange(FrontendMode.DEFAULT) },
+                    onOpenDoc = onOpenDoc,
+                    onShareDoc = onShareDoc,
+                    onOpenDoctorCard = onOpenDoctorCard,
+                    onAskAi = onAskAi,
+                    onOpenAddSheet = onOpenAddSheet,
+                )
             } else if (showAllTimeline) {
                 item {
                     VaultSectionHeader(
@@ -1022,13 +1034,32 @@ fun HomeTab(
                     }
                 }
 
-                // 2. Upcoming Follow-Up Card (scoped)
+                // 2. Upcoming Follow-Up Card (scoped; gentle pulse when ≤ 3 days away)
                 if (scopedFollowUp != null && !scopedFollowUp.followUpDate.isNullOrBlank()) {
                     val (mShort, dayNum) = monthDayShort(scopedFollowUp.followUpDate)
                     item {
+                        val daysAway = remember(scopedFollowUp.followUpDate) { daysUntilIso(scopedFollowUp.followUpDate) }
+                        val isImminent = daysAway != null && daysAway in 0..3
+                        val reduced = prefersReducedMotion(LocalContext.current)
+                        val perfTier = rememberPerfTier()
+                        val pulseScale = if (isImminent && !reduced && perfTier == PerfTier.FULL) {
+                            val inf = rememberInfiniteTransition(label = "visitPulse")
+                            val s by inf.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 1.14f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1400, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse,
+                                ),
+                                label = "visitIconScale",
+                            )
+                            s
+                        } else {
+                            1f
+                        }
                         VaultCard(
                             containerColor = vm.watchBg,
-                            borderColor = vm.watchFg.copy(alpha = 0.25f),
+                            borderColor = vm.watchFg.copy(alpha = if (isImminent) 0.45f else 0.25f),
                             onClick = { onOpenDoc(scopedFollowUp) },
                         ) {
                             Row(
@@ -1055,8 +1086,28 @@ fun HomeTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(VaultSpace.Xs),
                                     ) {
-                                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = vm.watchFg, modifier = Modifier.size(VaultIconSize.Badge))
-                                        Text("Upcoming Visit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = vm.watchFg)
+                                        Icon(
+                                            Icons.Outlined.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = vm.watchFg,
+                                            modifier = Modifier
+                                                .size(VaultIconSize.Badge)
+                                                .graphicsLayer {
+                                                    scaleX = pulseScale
+                                                    scaleY = pulseScale
+                                                },
+                                        )
+                                        Text(
+                                            text = when {
+                                                daysAway == 0 -> "Visit Today"
+                                                daysAway == 1 -> "Visit Tomorrow"
+                                                daysAway != null && daysAway in 2..3 -> "Visit in ${daysAway}d"
+                                                else -> "Upcoming Visit"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = vm.watchFg,
+                                        )
                                     }
                                     Text(
                                         text = scopedFollowUp.doctorName?.takeIf { it.isNotBlank() }?.let { "Dr. $it" } ?: scopedFollowUp.displayTitle,
