@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Exact CarePocketHeartMark geometry scaled to 45x36dp (diagonal 57.6dp < 66dp safe zone) -->
+    <group
+        android:translateX="18"
+        android:translateY="16.875"
+        android:scaleX="2.25"
+        android:scaleY="2.25">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M8.5,8.5C7.12,8.5 6,9.62 6,11V21.5C6,23.16 7.34,24.5 9,24.5H23C24.66,24.5 26,23.16 26,21.5V13.5C26,11.84 24.66,10.5 23,10.5H15.5C14.88,10.5 14.31,10.2 13.96,9.7L13.54,9.1C13.19,8.72 12.69,8.5 12.16,8.5H8.5Z" />
+        <path
+            android:fillColor="#F06B60"
+            android:pathData="M16,21.7C15.72,21.7 15.46,21.59 15.27,21.4C12.75,19 11.1,17.3 11.1,15.35C11.1,13.86 12.24,12.7 13.68,12.7C14.58,12.7 15.42,13.14 16,13.86C16.58,13.14 17.42,12.7 18.32,12.7C19.76,12.7 20.9,13.86 20.9,15.35C20.9,17.3 19.25,19 16.73,21.4C16.54,21.59 16.28,21.7 16,21.7Z" />
+    </group>
+</vector>

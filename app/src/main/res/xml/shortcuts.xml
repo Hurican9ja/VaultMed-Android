@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan_report"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="app.vaultmed.android.SHORTCUT_SCAN"
+            android:targetPackage="app.vaultmed.android"
+            android:targetClass="app.vaultmed.android.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_medicines"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_meds_short"
+        android:shortcutLongLabel="@string/shortcut_meds_long">
+        <intent
+            android:action="app.vaultmed.android.SHORTCUT_MEDICINES"
+            android:targetPackage="app.vaultmed.android"
+            android:targetClass="app.vaultmed.android.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_family"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_family_short"
+        android:shortcutLongLabel="@string/shortcut_family_long">
+        <intent
+            android:action="app.vaultmed.android.SHORTCUT_FAMILY"
+            android:targetPackage="app.vaultmed.android"
+            android:targetClass="app.vaultmed.android.MainActivity" />
+    </shortcut>
+</shortcuts>

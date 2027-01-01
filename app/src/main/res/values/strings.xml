@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">VaultMed</string>
+    <string name="widget_description">Health Vault glance with report &amp; medicine counts plus Scan, Search &amp; Stats shortcuts. Syncs with Light &amp; Clear Night mode.</string>
+    <string name="widget_meds_description">Today\'s Morning, Afternoon &amp; Night medicines timeline with one-tap Mark Taken.</string>
+    <string name="widget_capture_description">Compact quick-capture pill to search, upload PDFs, or scan prescriptions instantly.</string>
+    <string name="widget_family_description">Quick-jump family avatars, Doctor Card shortcut, and next follow-up visit countdown.</string>
+    <string name="shortcut_scan_short">Scan Report</string>
+    <string name="shortcut_scan_long">Scan or upload a report</string>
+    <string name="shortcut_meds_short">Medicines</string>
+    <string name="shortcut_meds_long">Open daily medicines</string>
+    <string name="shortcut_family_short">Doctor Card</string>
+    <string name="shortcut_family_long">Open family health cards</string>
+    <string name="tile_scan_label">Scan Report</string>
+    <string name="tile_doctor_label">Doctor Card</string>
+</resources>
