@@ -3,6 +3,7 @@ package app.vaultmed.android.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -48,6 +50,8 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.MedicalInformation
 import androidx.compose.material.icons.outlined.Medication
@@ -91,6 +95,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vaultmed.android.data.DocFilter
 import app.vaultmed.android.data.DocumentDto
 import app.vaultmed.android.data.FrontendMode
@@ -193,7 +198,12 @@ fun HomeTab(
     val vm = LocalVaultMedColors.current
     val haptic = LocalHapticFeedback.current
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showAllTimeline by rememberSaveable { mutableStateOf(false) }
     var pendingSwipeTrash by rememberSaveable { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = showAllTimeline) {
+        showAllTimeline = false
+    }
 
     pendingSwipeTrash?.let { docId ->
         val target = state.snapshot.documents.firstOrNull { it.id == docId }
@@ -224,11 +234,41 @@ fun HomeTab(
     }
     val mode = state.prefs.frontendMode
     val isFiltering = state.searchQuery.isNotBlank() ||
-        state.activeFilter != DocFilter.ALL ||
-        state.selectedMemberId != null
+        state.activeFilter != DocFilter.ALL
 
-    val activeMedsCount = state.activeMedicines.size
-    val totalDocs = state.snapshot.documents.size
+    val selectedMember = state.selectedMemberId?.let { state.memberMap[it] }
+    val scopedDocs = if (state.selectedMemberId == null) {
+        state.snapshot.documents
+    } else {
+        state.snapshot.documents.filter { it.memberId == state.selectedMemberId }
+    }
+    val scopedDocIds = remember(scopedDocs) { scopedDocs.mapTo(hashSetOf()) { it.id } }
+    val scopedMeds = if (state.selectedMemberId == null) {
+        state.activeMedicines
+    } else {
+        state.activeMedicines.filter { it.memberId == state.selectedMemberId }
+    }
+    val scopedCategoryCounts = remember(scopedDocs) {
+        scopedDocs.groupingBy { it.docType }.eachCount()
+    }
+    val scopedFollowUp = if (state.selectedMemberId == null) {
+        state.upcomingFollowUps.firstOrNull()
+    } else {
+        state.upcomingFollowUps.firstOrNull { it.memberId == state.selectedMemberId }
+    }
+    val scopedLabTrends = remember(state.labTrends, scopedDocIds, state.selectedMemberId) {
+        if (state.selectedMemberId == null) {
+            state.labTrends
+        } else {
+            state.labTrends.mapNotNull { series ->
+                val pts = series.points.filter { it.docId in scopedDocIds }
+                if (pts.isEmpty()) null else series.copy(points = pts)
+            }
+        }
+    }
+
+    val activeMedsCount = scopedMeds.size
+    val totalDocs = scopedDocs.size
     val greetFirst = state.snapshot.userLabel?.takeIf { it.isNotBlank() }?.substringBefore(" ")
     val greeting = if (greetFirst != null) "${greetingForHour()}, $greetFirst" else greetingForHour()
 
@@ -679,8 +719,206 @@ fun HomeTab(
                         }
                     }
                 }
+            } else if (showAllTimeline) {
+                item {
+                    VaultSectionHeader(
+                        title = selectedMember?.let { "${it.fullName.substringBefore(" ")}'s Timeline (${scopedDocs.size})" }
+                            ?: "Timeline (${scopedDocs.size})",
+                        actionLabel = "← Bento",
+                        onActionClick = { showAllTimeline = false },
+                    )
+                }
+                if (scopedDocs.isEmpty()) {
+                    item {
+                        VaultEmptyState(
+                            icon = Icons.Outlined.Description,
+                            title = "No reports saved yet",
+                            subtitle = if (selectedMember != null) {
+                                "No records for ${selectedMember.fullName} yet."
+                            } else {
+                                "Scan your first report or pick a PDF from your phone."
+                            },
+                            actionLabel = "Add Report",
+                            onActionClick = onOpenAddSheet,
+                        )
+                    }
+                } else {
+                    val monthGroups = scopedDocs.groupBy { monthHeaderLabel(it.effectiveDate) }
+                    monthGroups.entries.forEach { (label, docs) ->
+                        item(key = "hdr_$label") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                HorizontalDivider(modifier = Modifier.weight(1f), color = vm.border)
+                            }
+                        }
+                        items(docs, key = { it.id }) { doc ->
+                            @Suppress("DEPRECATION")
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { value ->
+                                    when (value) {
+                                        SwipeToDismissBoxValue.StartToEnd -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onShareDoc(doc)
+                                        }
+                                        SwipeToDismissBoxValue.EndToStart -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            pendingSwipeTrash = doc.id
+                                        }
+                                        SwipeToDismissBoxValue.Settled -> Unit
+                                    }
+                                    false
+                                },
+                            )
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                modifier = Modifier.animateItem(),
+                                backgroundContent = {
+                                    val dir = dismissState.dismissDirection
+                                    val bg = when (dir) {
+                                        SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
+                                        SwipeToDismissBoxValue.EndToStart -> vm.alertBg
+                                        else -> MaterialTheme.colorScheme.background
+                                    }
+                                    val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(VaultRadius.Card))
+                                            .background(bg)
+                                            .padding(horizontal = VaultSpace.Lg),
+                                        contentAlignment = align,
+                                    ) {
+                                        when (dir) {
+                                            SwipeToDismissBoxValue.StartToEnd -> Icon(Icons.Outlined.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.primary)
+                                            SwipeToDismissBoxValue.EndToStart -> Icon(Icons.Outlined.DeleteOutline, contentDescription = "Trash", tint = vm.alertFg)
+                                            else -> Unit
+                                        }
+                                    }
+                                },
+                                content = {
+                                    DocumentRowCard(
+                                        doc = doc,
+                                        memberName = state.memberMap[doc.memberId]?.fullName.orEmpty(),
+                                        onClick = { onOpenDoc(doc) },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
             } else {
-                // 1. Token-Clean 2-Column Bento KPI Cards (zero hardcoded colors!)
+                // 0. Member-First Selector Strip (scopes every Bento card below in place)
+                if (state.snapshot.members.isNotEmpty()) {
+                    item(contentType = "member_chips") {
+                        LazyRow(
+                            state = familyRowState,
+                            flingBehavior = familySnapFling,
+                            horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                        ) {
+                            item(key = "member_all") {
+                                val selected = state.selectedMemberId == null
+                                Surface(
+                                    shape = RoundedCornerShape(VaultRadius.Pill),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else vm.border,
+                                            shape = RoundedCornerShape(VaultRadius.Pill),
+                                        )
+                                        .clip(RoundedCornerShape(VaultRadius.Pill))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectMember(null)
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = VaultSpace.Lg),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(VaultSpace.Xs),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Group,
+                                            contentDescription = null,
+                                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = "All",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                            items(state.snapshot.members, key = { it.id }) { member ->
+                                val selected = state.selectedMemberId == member.id
+                                val firstName = member.fullName.trim().substringBefore(" ").ifBlank { member.fullName }
+                                Surface(
+                                    shape = RoundedCornerShape(VaultRadius.Pill),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else vm.border,
+                                            shape = RoundedCornerShape(VaultRadius.Pill),
+                                        )
+                                        .clip(RoundedCornerShape(VaultRadius.Pill))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectMember(if (selected) null else member.id)
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 6.dp, end = VaultSpace.Md),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (selected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.primaryContainer,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = member.initials,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        Text(
+                                            text = firstName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 1. Token-Clean 2-Column Bento KPI Cards (scoped to selected member)
                 item(contentType = "kpi_row") {
                     StaggeredEntry(index = 0) {
                     Row(
@@ -738,7 +976,7 @@ fun HomeTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(VaultRadius.Card))
-                                .clickable(onClick = onOpenStats)
+                                .clickable { showAllTimeline = true }
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface),
@@ -759,7 +997,7 @@ fun HomeTab(
                                         containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                     )
                                     Text(
-                                        text = "Stats →",
+                                        text = "Timeline →",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -784,15 +1022,14 @@ fun HomeTab(
                     }
                 }
 
-                // 2. Upcoming Follow-Up Card
-                val nextVisit = state.upcomingFollowUps.firstOrNull()
-                if (nextVisit != null && !nextVisit.followUpDate.isNullOrBlank()) {
-                    val (mShort, dayNum) = monthDayShort(nextVisit.followUpDate)
+                // 2. Upcoming Follow-Up Card (scoped)
+                if (scopedFollowUp != null && !scopedFollowUp.followUpDate.isNullOrBlank()) {
+                    val (mShort, dayNum) = monthDayShort(scopedFollowUp.followUpDate)
                     item {
                         VaultCard(
                             containerColor = vm.watchBg,
                             borderColor = vm.watchFg.copy(alpha = 0.25f),
-                            onClick = { onOpenDoc(nextVisit) },
+                            onClick = { onOpenDoc(scopedFollowUp) },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -822,14 +1059,14 @@ fun HomeTab(
                                         Text("Upcoming Visit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = vm.watchFg)
                                     }
                                     Text(
-                                        text = nextVisit.doctorName?.takeIf { it.isNotBlank() }?.let { "Dr. $it" } ?: nextVisit.displayTitle,
+                                        text = scopedFollowUp.doctorName?.takeIf { it.isNotBlank() }?.let { "Dr. $it" } ?: scopedFollowUp.displayTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 TextButton(
-                                    onClick = { onAddToCalendar(nextVisit.followUpDate, nextVisit.displayTitle, nextVisit.clinicName) },
+                                    onClick = { onAddToCalendar(scopedFollowUp.followUpDate, scopedFollowUp.displayTitle, scopedFollowUp.clinicName) },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text("Add")
@@ -839,84 +1076,8 @@ fun HomeTab(
                     }
                 }
 
-                // 3. Family Strip (48dp Doctor Card icon button!)
-                if (state.snapshot.members.isNotEmpty()) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
-                            VaultSectionHeader(
-                                title = "Your Family",
-                                actionLabel = "See all →",
-                                onActionClick = onOpenFamilyTab,
-                            )
-                            LazyRow(
-                                state = familyRowState,
-                                flingBehavior = familySnapFling,
-                                horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
-                            ) {
-                                val singleMember = state.snapshot.members.size == 1
-                                items(state.snapshot.members, key = { it.id }) { member ->
-                                    val medCount = state.activeMedicines.count { it.memberId == member.id }
-                                    val docCount = state.snapshot.documents.count { it.memberId == member.id }
-                                    VaultCard(
-                                        modifier = if (singleMember) Modifier.fillParentMaxWidth() else Modifier.width(292.dp),
-                                        contentPadding = VaultSpace.Md,
-                                        onClick = { onSelectMember(member.id) },
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(VaultIconSize.Tile)
-                                                    .clip(RoundedCornerShape(VaultRadius.Control))
-                                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = member.initials,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = member.fullName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "$docCount files · $medCount meds",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 40.dp, height = 40.dp)
-                                                    .clip(RoundedCornerShape(VaultRadius.Control))
-                                                    .clickable { onOpenDoctorCard(member) },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    Icons.Outlined.MedicalInformation,
-                                                    contentDescription = "Doctor Card for ${member.fullName}",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(VaultIconSize.Row),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 4. Featured Lab Trend
-                val topTrend = state.labTrends.firstOrNull { it.points.size >= 2 } ?: state.labTrends.firstOrNull()
+                // 3. Featured Lab Trend (scoped)
+                val topTrend = scopedLabTrends.firstOrNull { it.points.size >= 2 } ?: scopedLabTrends.firstOrNull()
                 if (topTrend != null) {
                     item {
                         VaultCard(onClick = onOpenStats) {
@@ -951,40 +1112,38 @@ fun HomeTab(
                     }
                 }
 
-                // 5. Browse Categories (2×3 Bento Grid — locked 12dp gap horizontally & vertically)
+                // 4. Compact 3×2 Bento Categories (fits all 6 cleanly without timeline scroll)
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
-                        VaultSectionHeader(title = "Browse Categories")
+                        VaultSectionHeader(title = "Categories")
                         Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Md)) {
-                            BENTO_CATEGORIES.chunked(2).forEach { pair ->
+                            BENTO_CATEGORIES.chunked(3).forEach { triple ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
                                 ) {
-                                    pair.forEach { cat ->
-                                        val count = state.categoryCounts[cat.typeKey] ?: 0
+                                    triple.forEach { cat ->
+                                        val count = scopedCategoryCounts[cat.typeKey] ?: 0
                                         val (fg, bg) = categoryColors(cat.typeKey, vm.isDark)
                                         VaultCard(
                                             modifier = Modifier.weight(1f),
                                             contentPadding = VaultSpace.Md,
                                             onClick = { onFilterChange(cat.filter) },
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
-                                            ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
                                                 VaultIconTile(icon = cat.icon, tint = fg, containerColor = bg)
-                                                Column(modifier = Modifier.weight(1f)) {
+                                                Column {
                                                     Text(
-                                                        cat.label,
-                                                        style = MaterialTheme.typography.titleMedium,
+                                                        text = cat.label,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
-                                                    Text(
-                                                        text = "$count ${if (count == 1) "file" else "files"}",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    RollingNumberText(
+                                                        value = count,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
                                             }
@@ -996,87 +1155,94 @@ fun HomeTab(
                     }
                 }
 
-                // 6. Month-Grouped Recent Reports
-                if (state.snapshot.documents.isEmpty()) {
-                    item {
-                        VaultEmptyState(
-                            icon = Icons.Outlined.Description,
-                            title = "No reports saved yet",
-                            subtitle = "Scan your first report or pick a PDF from your phone.",
-                            actionLabel = "Add Report",
-                            onActionClick = onOpenAddSheet,
-                        )
-                    }
-                } else {
-                    val monthGroups = state.snapshot.documents.take(8).groupBy { monthHeaderLabel(it.effectiveDate) }
-                    monthGroups.entries.forEach { (label, docs) ->
-                        item(key = "hdr_$label") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
+                // 5. Crisp Bottom Action Row (Doctor Card / Family + View Timeline)
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
+                    ) {
+                        if (selectedMember != null) {
+                            VaultCard(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = VaultSpace.Md,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                onClick = { onOpenDoctorCard(selectedMember) },
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                HorizontalDivider(modifier = Modifier.weight(1f), color = vm.border)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.MedicalInformation,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(VaultIconSize.Row),
+                                    )
+                                    Text(
+                                        text = "Doctor Card",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        } else {
+                            VaultCard(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = VaultSpace.Md,
+                                onClick = onOpenFamilyTab,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Group,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(VaultIconSize.Row),
+                                    )
+                                    Text(
+                                        text = "Family (${state.snapshot.members.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
-                        items(docs, key = { it.id }) { doc ->
-                            @Suppress("DEPRECATION")
-                            val dismissState = rememberSwipeToDismissBoxState(
-                                confirmValueChange = { value ->
-                                    when (value) {
-                                        SwipeToDismissBoxValue.StartToEnd -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onShareDoc(doc)
-                                        }
-                                        SwipeToDismissBoxValue.EndToStart -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            pendingSwipeTrash = doc.id
-                                        }
-                                        SwipeToDismissBoxValue.Settled -> Unit
-                                    }
-                                    false // Keep card visible; share/dialog handles action cleanly!
-                                },
-                            )
-                            SwipeToDismissBox(
-                                state = dismissState,
-                                modifier = Modifier.animateItem(),
-                                backgroundContent = {
-                                    val dir = dismissState.dismissDirection
-                                    val bg = when (dir) {
-                                        SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
-                                        SwipeToDismissBoxValue.EndToStart -> vm.alertBg
-                                        else -> MaterialTheme.colorScheme.background
-                                    }
-                                    val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(VaultRadius.Card))
-                                            .background(bg)
-                                            .padding(horizontal = VaultSpace.Lg),
-                                        contentAlignment = align,
-                                    ) {
-                                        when (dir) {
-                                            SwipeToDismissBoxValue.StartToEnd -> Icon(Icons.Outlined.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.primary)
-                                            SwipeToDismissBoxValue.EndToStart -> Icon(Icons.Outlined.DeleteOutline, contentDescription = "Trash", tint = vm.alertFg)
-                                            else -> Unit
-                                        }
-                                    }
-                                },
-                                content = {
-                                    DocumentRowCard(
-                                        doc = doc,
-                                        memberName = state.memberMap[doc.memberId]?.fullName.orEmpty(),
-                                        onClick = { onOpenDoc(doc) },
-                                    )
-                                },
-                            )
+
+                        VaultCard(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = VaultSpace.Md,
+                            onClick = {
+                                if (scopedDocs.isEmpty()) onOpenAddSheet() else showAllTimeline = true
+                            },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                            ) {
+                                Icon(
+                                    if (scopedDocs.isEmpty()) Icons.Outlined.CloudUpload else Icons.Outlined.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(VaultIconSize.Row),
+                                )
+                                Text(
+                                    text = if (scopedDocs.isEmpty()) "Add Report" else "Timeline ($totalDocs)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
