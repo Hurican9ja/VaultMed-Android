@@ -7,7 +7,7 @@
 **Native Kotlin + Jetpack Compose companion app for [VaultMed](https://github.com/Hurican9ja/VaultMed) — private, offline-first, and $0/month.**
 
 <p>
-  <a href="https://github.com/Hurican9ja/VaultMed-Releases/releases/latest"><img src="https://img.shields.io/badge/Release-v1.3.2-1791A4?style=flat-square&logo=github&logoColor=white" alt="Release v1.3.2" /></a>
+  <img src="https://img.shields.io/badge/Version-v1.3.2-1791A4?style=flat-square&logo=android&logoColor=white" alt="Version v1.3.2" />
   <img src="https://img.shields.io/badge/APK-~4.7_MB-0C6170?style=flat-square" alt="APK ~4.7 MB" />
   <img src="https://img.shields.io/badge/Android-8.0+_(API_26–36)-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android API 26-36" />
   <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
@@ -176,7 +176,6 @@ The app checks `latest.json`, verifies the APK's SHA-256 digest before handing o
 |---|---|
 | [`Hurican9ja/VaultMed`](https://github.com/Hurican9ja/VaultMed) | Web / PC / PWA source & Supabase migrations (`0001`–`0012`) |
 | [`Hurican9ja/VaultMed-Android`](https://github.com/Hurican9ja/VaultMed-Android) | Native Android source (this repo) |
-| [`Hurican9ja/VaultMed-Releases`](https://github.com/Hurican9ja/VaultMed-Releases) | Public APK-only releases & `latest.json` |
 
 ---
 
