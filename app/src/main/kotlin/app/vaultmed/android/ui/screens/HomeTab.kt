@@ -56,7 +56,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalHospital
@@ -739,35 +738,6 @@ fun HomeTab(
                             memberName = state.memberMap[doc.memberId]?.fullName.orEmpty(),
                             onClick = { onOpenDoc(doc) },
                         )
-                    }
-                }
-            } else if (mode == FrontendMode.BINDER) {
-                item {
-                    VaultSectionHeader(
-                        title = "Binders",
-                        actionLabel = "Bento Home",
-                        onActionClick = { onModeChange(FrontendMode.DEFAULT) },
-                    )
-                }
-                val grouped = state.snapshot.documents.groupBy { it.docType }
-                items(grouped.entries.sortedByDescending { it.value.size }.toList(), key = { it.key }) { (type, docs) ->
-                    val (fg, bg) = categoryColors(type, vm.isDark)
-                    VaultCard {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
-                        ) {
-                            VaultIconTile(icon = Icons.Outlined.FolderOpen, tint = fg, containerColor = bg)
-                            Text(docTypeLabel(type), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            Text("${docs.size} files", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        docs.forEach { doc ->
-                            DocumentRowCard(
-                                doc = doc,
-                                memberName = state.memberMap[doc.memberId]?.fullName.orEmpty(),
-                                onClick = { onOpenDoc(doc) },
-                            )
-                        }
                     }
                 }
             } else if (showAllTimeline) {

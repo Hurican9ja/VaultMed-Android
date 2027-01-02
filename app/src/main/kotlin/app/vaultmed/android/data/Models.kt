@@ -140,7 +140,6 @@ data class VaultSnapshot(
 
 enum class FrontendMode(val key: String, val label: String, val subtitle: String) {
     DEFAULT("default", "Default", "Clean bento overview"),
-    BINDER("binder", "Binder", "Member folders & timeline"),
     CHAT("chat", "Chat", "WhatsApp-style timelines"),
     ;
 
