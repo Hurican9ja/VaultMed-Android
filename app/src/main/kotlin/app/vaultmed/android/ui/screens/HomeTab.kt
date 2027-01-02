@@ -290,6 +290,7 @@ fun HomeTab(
             onThreadOpenChanged = onChatThreadOpenChanged,
             onOpenDoc = onOpenDoc,
             onShareDoc = onShareDoc,
+            onTrashDoc = onTrashDoc,
             onOpenDoctorCard = onOpenDoctorCard,
             onOpenAddSheet = onOpenAddSheet,
             onOpenMedicines = onOpenMedicines,

@@ -477,37 +477,42 @@ fun MainScreen(
             }
         }
 
-        // Clean solid status-bar backdrop + soft 18dp fade below so clock stays razor-sharp
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth(),
-        ) {
-            Box(
+        // Hide global bottom nav bar AND status-bar backdrop inside an open Chat thread
+        // (ChatThreadPane owns its own edge-to-edge surface header behind the status bar — zero seam!)
+        val hideNavBar = activeTab == VaultTab.Home &&
+            state.prefs.frontendMode == app.vaultmed.android.data.FrontendMode.CHAT &&
+            chatThreadOpen
+
+        // Clean solid status-bar backdrop + soft 18dp fade below on scrollable card tabs
+        if (!hideNavBar) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(18.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to MaterialTheme.colorScheme.background,
-                            0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
-                            1.0f to Color.Transparent,
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .statusBarsPadding(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to MaterialTheme.colorScheme.background,
+                                0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                                1.0f to Color.Transparent,
+                            ),
                         ),
-                    ),
-            )
+                )
+            }
         }
 
         // Floating Collapsible Pill Bottom Navigation Bar (fully edge-to-edge — cards glide underneath!)
         // Collapses to icon-only pill while scrolling down; expands when scroll stops or scrolls up!
-        val hideNavBar = activeTab == VaultTab.Home &&
-            state.prefs.frontendMode == app.vaultmed.android.data.FrontendMode.CHAT &&
-            chatThreadOpen
         AnimatedVisibility(
             visible = !hideNavBar,
             enter = if (reducedMotion) fadeIn(tween(0)) else slideInVertically(VaultMotionTokens.spatialDefault()) { it } + fadeIn(tween(160)),

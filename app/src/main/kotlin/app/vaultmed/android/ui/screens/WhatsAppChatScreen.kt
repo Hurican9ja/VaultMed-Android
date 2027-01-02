@@ -1,5 +1,6 @@
 package app.vaultmed.android.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -14,9 +15,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,6 +66,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Biotech
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -80,6 +84,7 @@ import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
@@ -131,6 +136,7 @@ import app.vaultmed.android.data.DocumentDto
 import app.vaultmed.android.data.MemberDto
 import app.vaultmed.android.data.docTypeLabel
 import app.vaultmed.android.data.formatPrettyDate
+import app.vaultmed.android.ui.components.VaultConfirmDialog
 import app.vaultmed.android.ui.components.VaultEmptyState
 import app.vaultmed.android.ui.components.VaultIconTile
 import app.vaultmed.android.ui.components.VaultMotionTokens
@@ -287,6 +293,7 @@ fun WhatsAppChatScreen(
     onThreadOpenChanged: (Boolean) -> Unit = {},
     onOpenDoc: (DocumentDto) -> Unit,
     onShareDoc: (DocumentDto) -> Unit,
+    onTrashDoc: (DocumentDto) -> Unit = {},
     onOpenDoctorCard: (MemberDto) -> Unit,
     onOpenAddSheet: () -> Unit,
     onOpenMedicines: () -> Unit,
@@ -455,6 +462,8 @@ fun WhatsAppChatScreen(
                                 notes = ChatLocalStore.addNote(context, note)
                             },
                             onDeleteNote = { id -> notes = ChatLocalStore.deleteNote(context, id) },
+                            onDeleteAiMessage = { id -> aiMessages = aiMessages.filterNot { it.id == id } },
+                            onTrashDoc = onTrashDoc,
                             onAskAiInThread = { q, citeDoc ->
                                 val scopedQ = if (resolvedThread.member != null) {
                                     "For ${resolvedThread.member.fullName}: $q"
@@ -549,6 +558,8 @@ fun WhatsAppChatScreen(
                             notes = ChatLocalStore.addNote(context, note)
                         },
                         onDeleteNote = { id -> notes = ChatLocalStore.deleteNote(context, id) },
+                        onDeleteAiMessage = { id -> aiMessages = aiMessages.filterNot { it.id == id } },
+                        onTrashDoc = onTrashDoc,
                         onAskAiInThread = { q, citeDoc ->
                             val scopedQ = if (current.member != null) {
                                 "For ${current.member.fullName}: $q"
@@ -943,7 +954,7 @@ private fun ChatInboxRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ChatThreadPane(
     thread: ChatThreadMeta,
@@ -960,6 +971,8 @@ private fun ChatThreadPane(
     onTogglePin: (String) -> Unit,
     onAddNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onDeleteAiMessage: (String) -> Unit = {},
+    onTrashDoc: (DocumentDto) -> Unit = {},
     onAskAiInThread: (String, DocumentDto?) -> Unit,
     onOpenAddSheet: () -> Unit,
     onOpenMedicines: () -> Unit,
@@ -978,6 +991,10 @@ private fun ChatThreadPane(
     var pinIdx by rememberSaveable(thread.id) { mutableIntStateOf(0) }
     var highlightKey by remember { mutableStateOf<String?>(null) }
     val expandedBundles = remember { mutableStateMapOf<String, Boolean>() }
+    var selectedKeys by remember(thread.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteConfirm by remember(thread.id) { mutableStateOf(false) }
+    val inSelectMode = selectedKeys.isNotEmpty()
+    val threadHaptic = LocalHapticFeedback.current
     var attachOpen by remember { mutableStateOf(false) }
     var noteMode by rememberSaveable(thread.id) { mutableStateOf(false) }
     var draft by rememberSaveable(thread.id) { mutableStateOf("") }
@@ -1063,8 +1080,9 @@ private fun ChatThreadPane(
             }
         }
 
-        // Sort newest-first visually or grouped cleanly by date descending
-        val sorted = raw.sortedByDescending { it.sortDate }
+        // Chronological oldest -> newest with each DateDivider sitting right above its day's cards.
+        // Rendered with reverseLayout = true so latest sits at the bottom right above the composer!
+        val sorted = raw.sortedBy { it.sortDate }
         buildList {
             var lastDate = ""
             sorted.forEach { e ->
@@ -1076,11 +1094,12 @@ private fun ChatThreadPane(
             }
         }
     }
+    val displayEntries = remember(entries) { entries.asReversed() }
 
     val q = searchText.trim().lowercase()
-    val matchKeys = remember(entries, q) {
+    val matchKeys = remember(displayEntries, q) {
         if (q.isEmpty()) emptyList()
-        else entries.filter { e ->
+        else displayEntries.filter { e ->
             when (e) {
                 is TimelineEntry.DocBubble -> (e.doc.displayTitle + " " + e.doc.doctorName.orEmpty() + " " + e.doc.clinicName.orEmpty() + " " + e.doc.aiSummary.orEmpty() + " " + e.doc.note.orEmpty()).lowercase().contains(q)
                 is TimelineEntry.BundleBubble -> (e.title + " " + e.meta + " " + e.docs.joinToString { it.displayTitle }).lowercase().contains(q)
@@ -1093,7 +1112,7 @@ private fun ChatThreadPane(
     }
 
     fun jumpToKey(targetKey: String) {
-        val idx = entries.indexOfFirst { it.key == targetKey }
+        val idx = displayEntries.indexOfFirst { it.key == targetKey }
         if (idx >= 0) {
             scope.launch {
                 listState.animateScrollToItem(idx)
@@ -1107,6 +1126,70 @@ private fun ChatThreadPane(
     val pinnedDocs = remember(pinnedDocIds, baseDocs) {
         pinnedDocIds.mapNotNull { id -> baseDocs.firstOrNull { it.id == id } }
     }
+    val deletableKeys = remember(displayEntries) {
+        displayEntries.filter {
+            it is TimelineEntry.DocBubble ||
+                it is TimelineEntry.BundleBubble ||
+                it is TimelineEntry.NoteBubble ||
+                it is TimelineEntry.AiBubble
+        }.map { it.key }
+    }
+    LaunchedEffect(deletableKeys) {
+        if (selectedKeys.isNotEmpty()) {
+            selectedKeys = selectedKeys.intersect(deletableKeys.toSet())
+        }
+    }
+    val toggleSelect: (String) -> Unit = { key ->
+        threadHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
+    }
+    val startSelect: (String) -> Unit = { key ->
+        threadHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        selectedKeys = selectedKeys + key
+    }
+
+    BackHandler(enabled = inSelectMode) {
+        selectedKeys = emptySet()
+    }
+
+    if (showDeleteConfirm && inSelectMode) {
+        val pickedEntries = displayEntries.filter { it.key in selectedKeys }
+        val docsToTrash = pickedEntries.flatMap { e ->
+            when (e) {
+                is TimelineEntry.DocBubble -> listOf(e.doc)
+                is TimelineEntry.BundleBubble -> e.docs
+                else -> emptyList()
+            }
+        }.distinctBy { it.id }
+        val notesToDelete = pickedEntries.mapNotNull { (it as? TimelineEntry.NoteBubble)?.note?.id }
+        val aiToDelete = pickedEntries.mapNotNull { (it as? TimelineEntry.AiBubble)?.msg?.id }
+        val totalItems = docsToTrash.size + notesToDelete.size + aiToDelete.size
+        val summaryParts = buildList {
+            if (docsToTrash.isNotEmpty()) add("${docsToTrash.size} ${if (docsToTrash.size == 1) "report" else "reports"} to Recently Deleted")
+            if (notesToDelete.isNotEmpty()) add("${notesToDelete.size} ${if (notesToDelete.size == 1) "note" else "notes"}")
+            if (aiToDelete.isNotEmpty()) add("${aiToDelete.size} AI ${if (aiToDelete.size == 1) "reply" else "replies"}")
+        }.joinToString(" and ")
+        val confirmMsg = buildString {
+            if (docsToTrash.isNotEmpty()) {
+                append("Move $summaryParts? Reports can be restored anytime from Settings → Recently Deleted.")
+            } else {
+                append("Delete $summaryParts from this chat?")
+            }
+        }
+        VaultConfirmDialog(
+            title = if (totalItems == 1) "Delete selected item?" else "Delete $totalItems selected items?",
+            message = confirmMsg,
+            confirmLabel = if (docsToTrash.isNotEmpty()) "Delete" else "Remove",
+            onConfirm = {
+                docsToTrash.forEach { onTrashDoc(it) }
+                notesToDelete.forEach { onDeleteNote(it) }
+                aiToDelete.forEach { onDeleteAiMessage(it) }
+                selectedKeys = emptySet()
+                showDeleteConfirm = false
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
+    }
 
     Column(
         modifier = modifier
@@ -1114,74 +1197,127 @@ private fun ChatThreadPane(
             .background(MaterialTheme.colorScheme.background)
             .imePadding(),
     ) {
-        // Thread Top App Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(top = topInset + 6.dp, bottom = 8.dp, start = 6.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (showBack) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                }
-            } else {
-                Spacer(Modifier.width(8.dp))
-            }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(VaultRadius.Control))
-                    .clickable(onClick = onOpenSummary)
-                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
+        // Thread Top App Bar (morphs cleanly into WhatsApp-style multi-select action bar!)
+        AnimatedContent(
+            targetState = inSelectMode,
+            label = "chatTopBarMode",
+        ) { selecting ->
+            if (selecting) {
+                Row(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (thread.isClinic) vm.alertBg else MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(top = topInset + 6.dp, bottom = 8.dp, start = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    when {
-                        thread.isClinic -> Icon(Icons.Outlined.LocalHospital, contentDescription = null, tint = vm.alertFg, modifier = Modifier.size(18.dp))
-                        thread.isAll -> Icon(Icons.Outlined.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        else -> Text(thread.initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = { selectedKeys = emptySet() }) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "Cancel selection",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = "${selectedKeys.size} selected",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            selectedKeys = if (selectedKeys.size == deletableKeys.size) {
+                                emptySet()
+                            } else {
+                                deletableKeys.toSet()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            Icons.Outlined.SelectAll,
+                            contentDescription = if (selectedKeys.size == deletableKeys.size) "Clear all" else "Select all",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = "Delete selected",
+                            tint = vm.alertFg,
+                        )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = thread.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = thread.subtitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(top = topInset + 6.dp, bottom = 8.dp, start = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        }
+                    } else {
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(VaultRadius.Control))
+                            .clickable(onClick = onOpenSummary)
+                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (thread.isClinic) vm.alertBg else MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                thread.isClinic -> Icon(Icons.Outlined.LocalHospital, contentDescription = null, tint = vm.alertFg, modifier = Modifier.size(18.dp))
+                                thread.isAll -> Icon(Icons.Outlined.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                else -> Text(thread.initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = thread.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = thread.subtitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(onClick = { searchOpen = !searchOpen }) {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = "Search in chat",
+                            tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    IconButton(onClick = onOpenSummary) {
+                        Icon(
+                            Icons.Outlined.BarChart,
+                            contentDescription = "Summary and visuals",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = { searchOpen = !searchOpen }) {
-                Icon(
-                    Icons.Outlined.Search,
-                    contentDescription = "Search in chat",
-                    tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            IconButton(onClick = onOpenSummary) {
-                Icon(
-                    Icons.Outlined.BarChart,
-                    contentDescription = "Summary and visuals",
-                    tint = MaterialTheme.colorScheme.primary,
-                )
             }
         }
         HorizontalDivider(color = vm.border)
@@ -1368,9 +1504,10 @@ private fun ChatThreadPane(
             HorizontalDivider(color = vm.border)
         }
 
-        // Timeline Stream with subtle geometric health-vault wallpaper
+        // Timeline Stream with subtle geometric health-vault wallpaper (latest at bottom, WhatsApp-style!)
         LazyColumn(
             state = listState,
+            reverseLayout = displayEntries.isNotEmpty(),
             contentPadding = PaddingValues(horizontal = VaultSpace.Md, vertical = VaultSpace.Md),
             verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
             modifier = Modifier
@@ -1378,7 +1515,7 @@ private fun ChatThreadPane(
                 .fillMaxWidth()
                 .vaultChatWallpaper(vm.isDark),
         ) {
-            if (entries.isEmpty()) {
+            if (displayEntries.isEmpty()) {
                 item {
                     VaultEmptyState(
                         icon = Icons.Outlined.Description,
@@ -1389,7 +1526,7 @@ private fun ChatThreadPane(
                     )
                 }
             } else {
-                items(entries, key = { it.key }) { entry ->
+                items(displayEntries, key = { it.key }) { entry ->
                     val highlighted = highlightKey == entry.key || (matchKeys.isNotEmpty() && matchKeys.getOrNull(matchIdx % matchKeys.size) == entry.key)
                     when (entry) {
                         is TimelineEntry.DateDivider -> {
@@ -1436,12 +1573,40 @@ private fun ChatThreadPane(
 
                         is TimelineEntry.BundleBubble -> {
                             val expanded = expandedBundles[entry.id] == true
+                            val isSelected = entry.key in selectedKeys
+                            val bShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (inSelectMode) toggleSelect(entry.key)
+                                        },
+                                        onLongClick = { startSelect(entry.key) },
+                                    ),
+                            ) {
                             Surface(
-                                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp),
+                                shape = bShape,
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier
                                     .fillMaxWidth(0.92f)
-                                    .border(if (highlighted) 1.5.dp else 1.dp, if (highlighted) MaterialTheme.colorScheme.primary else vm.border, RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)),
+                                    .border(
+                                        if (highlighted || isSelected) 1.5.dp else 1.dp,
+                                        if (highlighted || isSelected) MaterialTheme.colorScheme.primary else vm.border,
+                                        bShape,
+                                    )
+                                    .clip(bShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (inSelectMode) toggleSelect(entry.key)
+                                        },
+                                        onLongClick = { startSelect(entry.key) },
+                                    ),
                             ) {
                                 Column(modifier = Modifier.padding(VaultSpace.Md), verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
@@ -1454,6 +1619,14 @@ private fun ChatThreadPane(
                                             Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             Text(entry.meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        if (isSelected) {
+                                            Icon(
+                                                Icons.Outlined.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
                                     }
                                     (if (expanded) entry.docs else entry.docs.take(2)).forEach { d ->
                                         Row(
@@ -1461,7 +1634,12 @@ private fun ChatThreadPane(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(VaultRadius.Control))
                                                 .background(vm.subtle)
-                                                .clickable { onOpenDoc(d) }
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        if (inSelectMode) toggleSelect(entry.key) else onOpenDoc(d)
+                                                    },
+                                                    onLongClick = { startSelect(entry.key) },
+                                                )
                                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1495,26 +1673,44 @@ private fun ChatThreadPane(
                                     }
                                 }
                             }
+                            }
                         }
 
                         is TimelineEntry.DocBubble -> {
                             val d = entry.doc
                             val isPinned = d.id in pinnedDocIds
+                            val isSelected = entry.key in selectedKeys
                             val (catFg, catBg) = categoryColors(d.docType, vm.isDark)
                             val shape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
                             val borderColor = when {
-                                highlighted -> MaterialTheme.colorScheme.primary
+                                highlighted || isSelected -> MaterialTheme.colorScheme.primary
                                 entry.isFlagged -> vm.watchFg.copy(alpha = 0.55f)
                                 else -> vm.border
                             }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(
+                                        onClick = { if (inSelectMode) toggleSelect(entry.key) else onOpenDoc(d) },
+                                        onLongClick = { startSelect(entry.key) },
+                                    ),
+                            ) {
                             Surface(
                                 shape = shape,
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier
                                     .fillMaxWidth(0.92f)
-                                    .border(if (highlighted || entry.isFlagged) 1.5.dp else 1.dp, borderColor, shape)
+                                    .border(if (highlighted || isSelected || entry.isFlagged) 1.5.dp else 1.dp, borderColor, shape)
                                     .clip(shape)
-                                    .clickable { onOpenDoc(d) },
+                                    .combinedClickable(
+                                        onClick = { if (inSelectMode) toggleSelect(entry.key) else onOpenDoc(d) },
+                                        onLongClick = { startSelect(entry.key) },
+                                    ),
                             ) {
                                 Column(modifier = Modifier.padding(VaultSpace.Md), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                     Row(
@@ -1540,12 +1736,21 @@ private fun ChatThreadPane(
                                             )
                                         }
                                         Spacer(Modifier.weight(1f))
-                                        Icon(
-                                            if (d.visibility.equals("private", true)) Icons.Outlined.Lock else Icons.Outlined.Public,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp),
-                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                Icons.Outlined.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        } else {
+                                            Icon(
+                                                if (d.visibility.equals("private", true)) Icons.Outlined.Lock else Icons.Outlined.Public,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
                                     }
 
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
@@ -1659,28 +1864,56 @@ private fun ChatThreadPane(
                                     }
                                 }
                             }
+                            }
                         }
 
                         is TimelineEntry.NoteBubble -> {
                             val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            val isSelected = entry.key in selectedKeys
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(
+                                        onClick = { if (inSelectMode) toggleSelect(entry.key) },
+                                        onLongClick = { startSelect(entry.key) },
+                                    ),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
                                 Surface(
                                     shape = shape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.72f else 0.9f),
                                     modifier = Modifier
                                         .widthIn(max = 290.dp)
-                                        .border(if (highlighted) 1.5.dp else 1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), shape),
+                                        .border(
+                                            if (highlighted || isSelected) 1.5.dp else 1.dp,
+                                            if (highlighted || isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                                            shape,
+                                        ),
                                 ) {
                                     Column(modifier = Modifier.padding(VaultSpace.Md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                                             Text("Caregiver note", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                            Icon(
-                                                Icons.Outlined.DeleteOutline,
-                                                contentDescription = "Delete note",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(15.dp).clickable { onDeleteNote(entry.note.id) },
-                                            )
+                                            if (isSelected) {
+                                                Icon(
+                                                    Icons.Outlined.CheckCircle,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            } else {
+                                                Icon(
+                                                    Icons.Outlined.DeleteOutline,
+                                                    contentDescription = "Delete note",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(15.dp).clickable { onDeleteNote(entry.note.id) },
+                                                )
+                                            }
                                         }
                                         Text(entry.note.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                     }
@@ -1690,18 +1923,44 @@ private fun ChatThreadPane(
 
                         is TimelineEntry.AiBubble -> {
                             val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            val isSelected = entry.key in selectedKeys
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(
+                                        onClick = { if (inSelectMode) toggleSelect(entry.key) },
+                                        onLongClick = { startSelect(entry.key) },
+                                    ),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
                                 Surface(
                                     shape = shape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.55f else 0.72f),
                                     modifier = Modifier
                                         .widthIn(max = 310.dp)
-                                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f), shape),
+                                        .border(
+                                            if (isSelected) 1.5.dp else 1.dp,
+                                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+                                            shape,
+                                        ),
                                 ) {
                                     Column(modifier = Modifier.padding(VaultSpace.Md), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                            Text("VaultMed AI", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text("VaultMed AI", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                            if (isSelected) {
+                                                Icon(
+                                                    Icons.Outlined.CheckCircle,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
                                         }
                                         Text("“${entry.msg.question}”", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                         Text(entry.msg.answer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
