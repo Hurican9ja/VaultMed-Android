@@ -20,6 +20,7 @@ import app.vaultmed.android.data.ExtractedReportFields
 import app.vaultmed.android.data.FrontendMode
 import app.vaultmed.android.data.LabTrendSeries
 import app.vaultmed.android.data.MedicineDto
+import app.vaultmed.android.data.MedicineTagDto
 import app.vaultmed.android.data.MedicineUpsertDto
 import app.vaultmed.android.data.MemberDto
 import app.vaultmed.android.data.MonthUploadCount
@@ -810,6 +811,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         doctorName: String,
         clinicName: String,
         note: String,
+        visibility: String = "public",
+        followUpDate: String? = null,
+        location: String? = null,
+        conditionTags: List<String> = emptyList(),
+        testTags: List<String> = emptyList(),
+        medicineTags: List<MedicineTagDto> = emptyList(),
     ) {
         val state = _uiState.value
         val member = state.snapshot.members.firstOrNull { it.id == memberId } ?: return
@@ -829,7 +836,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 note = note,
                 sources = state.stagedFiles,
                 aiSummary = extracted?.aiSummary,
-                followUpDate = extracted?.followUpDate,
+                followUpDate = followUpDate?.trim()?.takeIf { it.isNotBlank() } ?: extracted?.followUpDate,
+                location = location,
+                conditionTags = conditionTags,
+                testTags = testTags,
+                medicineTags = medicineTags,
+                visibility = visibility,
                 labValues = extracted?.labValues ?: emptyList(),
             ).onSuccess {
                 UploadWorker.enqueue(app)

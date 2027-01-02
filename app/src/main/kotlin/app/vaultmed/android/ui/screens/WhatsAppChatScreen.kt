@@ -94,8 +94,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -197,6 +202,59 @@ private fun chatIconForType(docType: String): ImageVector = when (docType.lowerc
 private fun docHasFlag(doc: DocumentDto): Boolean =
     doc.labValues.any { it.flag.equals("high", true) || it.flag.equals("low", true) }
 
+private fun formatDoctorDisplay(raw: String?): String? {
+    val cleaned = raw?.trim().orEmpty()
+        .replace(Regex("^(Dr\\.?\\s+)+", RegexOption.IGNORE_CASE), "")
+        .trim()
+    return cleaned.takeIf { it.isNotBlank() }?.let { "Dr. $it" }
+}
+
+private fun cleanChatSummary(raw: String?): String? =
+    raw?.replace(Regex("\\s*No medical advice\\.?\\s*", RegexOption.IGNORE_CASE), " ")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+
+private fun bundleRowTitle(doc: DocumentDto): String {
+    val base = doc.aiSummary?.let(::cleanChatSummary)?.take(46)
+    val note = doc.note?.trim()?.takeIf { it.isNotBlank() }?.take(42)
+    val firstFile = doc.files.firstOrNull()?.originalName?.substringBeforeLast('.')?.replace('_', ' ')?.take(34)
+    return when {
+        doc.testTags.isNotEmpty() -> doc.testTags.take(2).joinToString(" · ")
+        !note.isNullOrBlank() -> note
+        !base.isNullOrBlank() -> base
+        !firstFile.isNullOrBlank() -> firstFile
+        else -> docTypeLabel(doc.docType)
+    }
+}
+
+private fun Modifier.vaultChatWallpaper(isDark: Boolean): Modifier = this.drawBehind {
+    val tint = if (isDark) Color(0xFF9AC0C8).copy(alpha = 0.045f) else Color(0xFF0F7687).copy(alpha = 0.045f)
+    val stroke = Stroke(width = 1.4.dp.toPx())
+    val tile = 92.dp.toPx()
+    val cols = (size.width / tile).toInt() + 1
+    val rows = (size.height / tile).toInt() + 1
+    for (r in 0..rows) {
+        val ox = if (r % 2 == 0) 0f else tile * 0.5f
+        for (c in -1..cols) {
+            val x = c * tile + ox
+            val y = r * tile
+            // Soft medical plus
+            drawLine(tint, Offset(x + 22f, y + 14f), Offset(x + 22f, y + 34f), strokeWidth = 1.4.dp.toPx())
+            drawLine(tint, Offset(x + 12f, y + 24f), Offset(x + 32f, y + 24f), strokeWidth = 1.4.dp.toPx())
+            // Minimal rounded doc outline
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(x + tile * 0.58f, y + tile * 0.45f),
+                size = Size(20.dp.toPx(), 24.dp.toPx()),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                style = stroke,
+            )
+            // Subtle dot
+            drawCircle(tint, radius = 2.dp.toPx(), center = Offset(x + tile * 0.25f, y + tile * 0.72f))
+        }
+    }
+}
+
 private fun isClinicEssential(doc: DocumentDto, pinnedAll: Set<String>): Boolean =
     doc.id in pinnedAll || doc.docType == "discharge" || docHasFlag(doc)
 
@@ -209,6 +267,7 @@ private fun isClinicEssential(doc: DocumentDto, pinnedAll: Set<String>): Boolean
 fun WhatsAppChatScreen(
     state: VaultUiState,
     onSwitchToBento: () -> Unit,
+    onThreadOpenChanged: (Boolean) -> Unit = {},
     onOpenDoc: (DocumentDto) -> Unit,
     onShareDoc: (DocumentDto) -> Unit,
     onOpenDoctorCard: (MemberDto) -> Unit,
@@ -231,6 +290,10 @@ fun WhatsAppChatScreen(
     var aiMessages by remember { mutableStateOf<List<LocalAiMessage>>(emptyList()) }
     var pendingAiMeta by remember { mutableStateOf<Triple<String, String, DocumentDto?>?>(null) }
     var summaryOpen by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(activeThreadId) {
+        onThreadOpenChanged(activeThreadId != null)
+    }
 
     val allPinnedIds = remember(pinnedMap) { pinnedMap.values.flatten().toSet() }
 
@@ -472,7 +535,8 @@ fun WhatsAppChatScreen(
                         onOpenAddSheet = onOpenAddSheet,
                         onOpenMedicines = onOpenMedicines,
                         topInset = topInset,
-                        bottomInset = bottomInset + 92.dp,
+                        // Main floating nav bar hides inside an open thread on phones — zero double bottom bar!
+                        bottomInset = bottomInset + 10.dp,
                     )
                 }
             }
@@ -892,7 +956,7 @@ private fun ChatThreadPane(
                     val first = docs.first()
                     val title = first.clinicName?.takeIf { it.isNotBlank() } ?: "Clinic Visit"
                     val meta = listOfNotNull(
-                        first.doctorName?.takeIf { it.isNotBlank() }?.let { "Dr. $it" },
+                        formatDoctorDisplay(first.doctorName),
                         "${docs.size} files",
                     ).joinToString(" · ")
                     raw.add(TimelineEntry.BundleBubble(gKey, title, meta, docs, first.effectiveDate))
@@ -904,7 +968,7 @@ private fun ChatThreadPane(
             // System pills for upcoming follow-ups & active meds
             baseDocs.forEach { d ->
                 val fu = d.followUpDate?.takeIf { it.isNotBlank() } ?: return@forEach
-                val dr = d.doctorName?.takeIf { it.isNotBlank() }?.let { " · Dr. $it" }.orEmpty()
+                val dr = formatDoctorDisplay(d.doctorName)?.let { " · $it" }.orEmpty()
                 raw.add(TimelineEntry.SystemEvent("fu_${d.id}", "Follow-up scheduled$dr · ${shortDateLabel(fu)}", fu, isMed = false))
             }
             threadMeds.take(4).forEach { m ->
@@ -1197,12 +1261,51 @@ private fun ChatThreadPane(
             HorizontalDivider(color = vm.border)
         }
 
-        // Timeline Stream
+        // 1-Tap Category Filter Strip (always reachable right under thread header!)
+        if (baseDocs.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = VaultSpace.Md, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+            ) {
+                items(ChatFacet.entries) { f ->
+                    val active = f == facet
+                    Surface(
+                        shape = RoundedCornerShape(VaultRadius.Pill),
+                        color = if (active) MaterialTheme.colorScheme.primaryContainer else vm.subtle,
+                        modifier = Modifier
+                            .border(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary else vm.border,
+                                RoundedCornerShape(VaultRadius.Pill),
+                            )
+                            .clip(RoundedCornerShape(VaultRadius.Pill))
+                            .clickable { facet = f },
+                    ) {
+                        Text(
+                            text = f.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = vm.border)
+        }
+
+        // Timeline Stream with subtle geometric health-vault wallpaper
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(horizontal = VaultSpace.Md, vertical = VaultSpace.Md),
             verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .vaultChatWallpaper(vm.isDark),
         ) {
             if (entries.isEmpty()) {
                 item {
@@ -1289,11 +1392,22 @@ private fun ChatThreadPane(
                                                 .background(vm.subtle)
                                                 .clickable { onOpenDoc(d) }
                                                 .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(d.displayTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                            Text(docTypeLabel(d.docType), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                text = bundleRowTitle(d),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = docTypeLabel(d.docType),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
                                     }
                                     if (entry.docs.size > 2) {
@@ -1367,14 +1481,17 @@ private fun ChatThreadPane(
                                         VaultIconTile(icon = chatIconForType(d.docType), tint = catFg, containerColor = catBg)
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(d.displayTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            val meta = listOfNotNull(d.doctorName?.takeIf { it.isNotBlank() }?.let { "Dr. $it" }, d.clinicName?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                                            val meta = listOfNotNull(
+                                                formatDoctorDisplay(d.doctorName),
+                                                d.clinicName?.takeIf { it.isNotBlank() && !d.displayTitle.contains(it, ignoreCase = true) },
+                                            ).joinToString(" · ")
                                             if (meta.isNotBlank()) {
                                                 Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
 
-                                    d.aiSummary?.takeIf { it.isNotBlank() }?.let { sum ->
+                                    cleanChatSummary(d.aiSummary)?.let { sum ->
                                         Text(sum, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
 
@@ -1415,28 +1532,58 @@ private fun ChatThreadPane(
                                                 modifier = Modifier.size(13.dp),
                                             )
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Outlined.PushPin,
-                                                contentDescription = if (isPinned) "Unpin" else "Pin",
-                                                tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp).clickable { onTogglePin(d.id) },
-                                            )
-                                            Icon(
-                                                Icons.AutoMirrored.Outlined.Reply,
-                                                contentDescription = "Ask AI about this",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp).clickable {
-                                                    replyDoc = d
-                                                    noteMode = false
-                                                },
-                                            )
-                                            Icon(
-                                                Icons.Outlined.Share,
-                                                contentDescription = "Share",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp).clickable { onShareDoc(d) },
-                                            )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Surface(
+                                                shape = RoundedCornerShape(VaultRadius.Pill),
+                                                color = if (isPinned) MaterialTheme.colorScheme.primaryContainer else vm.subtle,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(VaultRadius.Pill))
+                                                    .clickable { onTogglePin(d.id) },
+                                            ) {
+                                                Box(modifier = Modifier.size(width = 34.dp, height = 30.dp), contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Outlined.PushPin,
+                                                        contentDescription = if (isPinned) "Unpin" else "Pin",
+                                                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(VaultRadius.Pill),
+                                                color = vm.subtle,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(VaultRadius.Pill))
+                                                    .clickable {
+                                                        replyDoc = d
+                                                        noteMode = false
+                                                    },
+                                            ) {
+                                                Box(modifier = Modifier.size(width = 34.dp, height = 30.dp), contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.AutoMirrored.Outlined.Reply,
+                                                        contentDescription = "Ask AI about this",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(VaultRadius.Pill),
+                                                color = vm.subtle,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(VaultRadius.Pill))
+                                                    .clickable { onShareDoc(d) },
+                                            ) {
+                                                Box(modifier = Modifier.size(width = 34.dp, height = 30.dp), contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Outlined.Share,
+                                                        contentDescription = "Share",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1553,64 +1700,48 @@ private fun ChatThreadPane(
             }
         }
 
-        // Bottom Smart Composer (padded cleanly above Floating Nav Bar!)
-        HorizontalDivider(color = vm.border)
+        // Roomy WhatsApp-Style Floating Pill Composer (📎 tucked inside input for max typing width!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(start = 6.dp, end = VaultSpace.Sm, top = 8.dp, bottom = bottomInset),
+                .vaultChatWallpaper(vm.isDark)
+                .padding(start = VaultSpace.Sm, end = VaultSpace.Sm, top = 6.dp, bottom = bottomInset),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(onClick = { attachOpen = !attachOpen }) {
-                Icon(
-                    Icons.Outlined.AttachFile,
-                    contentDescription = "Attach",
-                    tint = if (attachOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(VaultRadius.Pill),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(VaultRadius.Pill))
-                    .clickable { noteMode = !noteMode },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        if (noteMode) Icons.Outlined.EditNote else Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = if (noteMode) "Note" else "AI",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(VaultRadius.Pill))
-                    .background(vm.subtle)
+                    .background(MaterialTheme.colorScheme.surface)
                     .border(1.dp, vm.border, RoundedCornerShape(VaultRadius.Pill))
-                    .padding(horizontal = 14.dp),
+                    .padding(start = 6.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (noteMode) vm.normalBg else MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { noteMode = !noteMode },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (noteMode) Icons.Outlined.EditNote else Icons.Outlined.AutoAwesome,
+                            contentDescription = if (noteMode) "Note mode" else "AI mode",
+                            tint = if (noteMode) vm.normalFg else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 Box(modifier = Modifier.weight(1f)) {
                     if (draft.isEmpty()) {
                         Text(
-                            text = if (noteMode) "Add note for ${thread.title}…" else "Ask AI about ${thread.title}…",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = if (noteMode) "Add caregiver note…" else "Ask AI about ${thread.title.substringBefore(" ")}…",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1625,12 +1756,20 @@ private fun ChatThreadPane(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                IconButton(onClick = { attachOpen = !attachOpen }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Outlined.AttachFile,
+                        contentDescription = "Attach",
+                        tint = if (attachOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(enabled = draft.trim().isNotEmpty() && !state.aiQuestionBusy) {
                         val text = draft.trim()
@@ -1646,7 +1785,7 @@ private fun ChatThreadPane(
                 Box(contentAlignment = Alignment.Center) {
                     if (state.aiQuestionBusy && !noteMode) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
@@ -1655,7 +1794,7 @@ private fun ChatThreadPane(
                             Icons.AutoMirrored.Outlined.Send,
                             contentDescription = "Send",
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

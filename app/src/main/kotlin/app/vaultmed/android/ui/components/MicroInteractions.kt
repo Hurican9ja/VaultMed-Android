@@ -3,6 +3,7 @@ package app.vaultmed.android.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -266,21 +267,31 @@ fun StaggeredEntry(
     }
 }
 
-/** #15 Avatar fan-out stack (tap to fan open smoothly). */
+/** #15 Avatar fan-out stack (tap to fan open smoothly with spring physics). */
 @Composable
 fun AvatarFanStack(
     initialsList: List<String>,
     modifier: Modifier = Modifier,
 ) {
+    val reduced = prefersReducedMotion(androidx.compose.ui.platform.LocalContext.current)
+    val view = LocalView.current
     var expanded by remember { mutableStateOf(false) }
-    val overlap by remember { mutableFloatStateOf(-10f) }
-    val spacingDp = if (expanded) 4.dp else overlap.dp
+    val spacingDp by animateDpAsState(
+        targetValue = if (expanded) 6.dp else (-10).dp,
+        animationSpec = if (reduced) tween(0) else VaultMotionTokens.spatialBouncy(),
+        label = "avatarFanGap",
+    )
     val shown = initialsList.take(4)
     val overflow = (initialsList.size - 4).coerceAtLeast(0)
 
     Row(
         modifier = modifier
-            .pointerInput(Unit) { detectTapGestures { expanded = !expanded } },
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    VaultHaptics.tick(view)
+                    expanded = !expanded
+                }
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacingDp),
     ) {

@@ -52,6 +52,21 @@ import app.vaultmed.android.ui.theme.LocalVaultMedColors
 val VaultEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
+ * Unified Material 3 Expressive-inspired motion physics tokens (single source of truth).
+ * Spatial tokens carry gentle physical bounce; Effect tokens are critically damped (zero bounce).
+ */
+object VaultMotionTokens {
+    fun <T> spatialFast() = spring<T>(stiffness = 620f, dampingRatio = 0.80f)
+    fun <T> spatialDefault() = spring<T>(stiffness = 440f, dampingRatio = 0.82f)
+    fun <T> spatialSlow() = spring<T>(stiffness = 280f, dampingRatio = 0.86f)
+    fun <T> spatialBouncy() = spring<T>(stiffness = 480f, dampingRatio = 0.62f)
+    fun <T> effectsFast() = spring<T>(stiffness = 700f, dampingRatio = 1.0f)
+    fun <T> effectsDefault() = spring<T>(stiffness = 420f, dampingRatio = 1.0f)
+    const val TAB_SLIDE_MS = 220
+    const val SHEET_ENTER_MS = 260
+}
+
+/**
  * Unified 4-pulse haptic vocabulary (matching Web/PWA HAPTIC).
  */
 object VaultHaptics {

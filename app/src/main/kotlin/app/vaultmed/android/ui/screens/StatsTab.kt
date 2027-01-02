@@ -52,6 +52,7 @@ import app.vaultmed.android.ui.components.AnimatedTrendChart
 import app.vaultmed.android.ui.components.MiniSparkline
 import app.vaultmed.android.ui.components.MonthlyUploadsBarChart
 import app.vaultmed.android.ui.components.RollingNumberText
+import app.vaultmed.android.ui.components.StaggeredEntry
 import app.vaultmed.android.ui.components.StatusKind
 import app.vaultmed.android.ui.components.StatusPill
 import app.vaultmed.android.ui.components.VaultCard
@@ -145,6 +146,7 @@ fun StatsTab(
             }
 
             item {
+                StaggeredEntry(index = 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md), modifier = Modifier.fillMaxWidth()) {
                     KpiCard("In Range", normalCount, vm.normalBg, vm.normalFg, Modifier.weight(1f))
                     KpiCard("To Check", flagCount, vm.alertBg, vm.alertFg, Modifier.weight(1f))
@@ -156,9 +158,11 @@ fun StatsTab(
                         Modifier.weight(1f),
                     )
                 }
+                }
             }
 
             item {
+                StaggeredEntry(index = 1) {
                 VaultCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -192,6 +196,7 @@ fun StatsTab(
                             LegendRow("High / Alert", highCount, vm.alertFg)
                         }
                     }
+                }
                 }
             }
 

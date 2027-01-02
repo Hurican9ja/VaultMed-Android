@@ -214,6 +214,7 @@ fun HomeTab(
     onFilterChange: (DocFilter) -> Unit,
     onSelectMember: (String?) -> Unit,
     onModeChange: (FrontendMode) -> Unit,
+    onChatThreadOpenChanged: (Boolean) -> Unit = {},
     onOpenDoc: (DocumentDto) -> Unit,
     onShareDoc: (DocumentDto) -> Unit = {},
     onTrashDoc: (DocumentDto) -> Unit = {},
@@ -271,7 +272,11 @@ fun HomeTab(
     if (mode == FrontendMode.CHAT) {
         WhatsAppChatScreen(
             state = state,
-            onSwitchToBento = { onModeChange(FrontendMode.DEFAULT) },
+            onSwitchToBento = {
+                onChatThreadOpenChanged(false)
+                onModeChange(FrontendMode.DEFAULT)
+            },
+            onThreadOpenChanged = onChatThreadOpenChanged,
             onOpenDoc = onOpenDoc,
             onShareDoc = onShareDoc,
             onOpenDoctorCard = onOpenDoctorCard,
@@ -282,6 +287,7 @@ fun HomeTab(
         )
         return
     }
+    LaunchedEffect(mode) { onChatThreadOpenChanged(false) }
     val isFiltering = state.searchQuery.isNotBlank() ||
         state.activeFilter != DocFilter.ALL
 
@@ -357,7 +363,8 @@ fun HomeTab(
                 top = topInset + VaultSpace.Lg,
                 bottom = bottomInset + 108.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(VaultSpace.Lg),
+            // Variable Gestalt spacing rhythm handled explicitly per module zone below!
+            verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (!state.offlineNotice.isNullOrBlank()) {
@@ -830,13 +837,14 @@ fun HomeTab(
                     }
                 }
             } else {
-                // 0. Member-First Selector Strip (scopes every Bento card below in place)
+                // ZONE 1 (Header Context): Member-First strip tight against Search, generous 20dp break before Hero!
                 if (state.snapshot.members.isNotEmpty()) {
                     item(contentType = "member_chips") {
                         LazyRow(
                             state = familyRowState,
                             flingBehavior = familySnapFling,
                             horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                         ) {
                             item(key = "member_all") {
                                 val selected = state.selectedMemberId == null
@@ -912,7 +920,7 @@ fun HomeTab(
                                         ) {
                                             Text(
                                                 text = member.initials,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                             )
@@ -970,13 +978,13 @@ fun HomeTab(
                                         modifier = Modifier.size(VaultIconSize.Badge),
                                     )
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Xs)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     RollingNumberText(
                                         value = activeMedsCount,
-                                        style = MaterialTheme.typography.displaySmall,
+                                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, lineHeight = 38.sp),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text("Active Medicines", style = MaterialTheme.typography.labelLarge, color = vm.normalFg)
+                                    Text("Active Medicines", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = vm.normalFg)
                                     Text(
                                         text = if (activeMedsCount == 0) "Tap to add" else "Daily routine",
                                         style = MaterialTheme.typography.labelMedium,
@@ -1017,13 +1025,13 @@ fun HomeTab(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Xs)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     RollingNumberText(
                                         value = totalDocs,
-                                        style = MaterialTheme.typography.displaySmall,
+                                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, lineHeight = 38.sp),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text("Health Reports", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Health Reports", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(
                                         text = if (state.offlineNotice == null) "Ready offline" else "Offline copy",
                                         style = MaterialTheme.typography.labelMedium,
@@ -1165,38 +1173,48 @@ fun HomeTab(
                     }
                 }
 
-                // 4. Compact 3×2 Bento Categories (fits all 6 cleanly without timeline scroll)
+                // ZONE 3 (Categories): Generous 20dp macro break above, quiet borderless tonal 3×2 tiles (zero box fatigue!)
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                        modifier = Modifier.padding(top = 18.dp),
+                    ) {
                         VaultSectionHeader(title = "Categories")
-                        Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Md)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             BENTO_CATEGORIES.chunked(3).forEach { triple ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     triple.forEach { cat ->
                                         val count = scopedCategoryCounts[cat.typeKey] ?: 0
                                         val (fg, bg) = categoryColors(cat.typeKey, vm.isDark)
-                                        VaultCard(
-                                            modifier = Modifier.weight(1f),
-                                            contentPadding = VaultSpace.Md,
-                                            onClick = { onFilterChange(cat.filter) },
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = vm.subtle,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .clickable { onFilterChange(cat.filter) },
                                         ) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm)) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 13.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
                                                 VaultIconTile(icon = cat.icon, tint = fg, containerColor = bg)
-                                                Column {
+                                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                     Text(
                                                         text = cat.label,
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        fontWeight = FontWeight.SemiBold,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
                                                     RollingNumberText(
                                                         value = count,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        color = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                                                     )
                                                 }
                                             }
@@ -1208,11 +1226,11 @@ fun HomeTab(
                     }
                 }
 
-                // 5. Crisp Bottom Action Row (Doctor Card / Family + View Timeline)
+                // ZONE 4 (Quick Actions): Calm, lightweight footer pills with 16dp macro separation
                 item {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (selectedMember != null) {
                             VaultCard(

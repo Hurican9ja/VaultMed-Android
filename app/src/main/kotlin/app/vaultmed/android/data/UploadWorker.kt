@@ -79,12 +79,16 @@ class UploadWorker(
                     docDate = item.docDate.ifBlank { null },
                     doctorName = item.doctorName,
                     clinicName = item.clinicName,
+                    location = item.location,
+                    conditionTags = item.conditionTags,
+                    testTags = item.testTags,
+                    medicineTags = item.medicineTags,
                     note = item.note,
                     files = docFiles,
                     aiSummary = item.aiSummary,
                     followUpDate = item.followUpDate,
                     labValues = item.labValues,
-                    visibility = "public",
+                    visibility = item.visibility,
                 )
 
                 SupabaseProvider.client.postgrest.from("documents").insert(payload)

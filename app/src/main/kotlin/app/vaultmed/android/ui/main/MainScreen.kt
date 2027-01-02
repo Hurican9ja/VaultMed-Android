@@ -5,8 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,6 +16,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +92,7 @@ import app.vaultmed.android.data.UploadQueueStore
 import app.vaultmed.android.data.VaultRepository
 import app.vaultmed.android.ui.components.VaultConfirmDialog
 import app.vaultmed.android.ui.components.VaultHaptics
+import app.vaultmed.android.ui.components.VaultMotionTokens
 import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.prefersReducedMotion
 import app.vaultmed.android.ui.components.vaultTactilePress
@@ -140,6 +146,7 @@ fun MainScreen(
 
     var activeTab by rememberSaveable { mutableStateOf(VaultTab.Home) }
     var showTourOverlay by remember { mutableStateOf(false) }
+    var chatThreadOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Zero-recomposition-spam scroll tracking: only flip Compose State when hysteresis threshold crosses!
@@ -325,9 +332,19 @@ fun MainScreen(
                 }
             },
         ) { _ ->
-            Crossfade(
+            AnimatedContent(
                 targetState = activeTab,
-                animationSpec = tween(if (reducedMotion) 0 else 110),
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        val enterOffset: (Int) -> Int = { if (forward) it / 14 else -it / 14 }
+                        val exitOffset: (Int) -> Int = { if (forward) -it / 18 else it / 18 }
+                        (slideInHorizontally(VaultMotionTokens.spatialDefault(), enterOffset) + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(VaultMotionTokens.spatialFast(), exitOffset) + fadeOut(tween(120)))
+                    }
+                },
                 label = "tabTransition",
                 modifier = Modifier.fillMaxSize(),
             ) { tab ->
@@ -342,6 +359,7 @@ fun MainScreen(
                             viewModel.selectMember(id)
                         },
                         onModeChange = viewModel::setFrontendMode,
+                        onChatThreadOpenChanged = { open -> chatThreadOpen = open },
                         onOpenDoc = viewModel::openDocument,
                         onShareDoc = { doc ->
                             val who = state.memberMap[doc.memberId]?.fullName ?: "Family"
@@ -436,23 +454,34 @@ fun MainScreen(
 
         // Floating Collapsible Pill Bottom Navigation Bar (fully edge-to-edge — cards glide underneath!)
         // Collapses to icon-only pill while scrolling down; expands when scroll stops or scrolls up!
-        FloatingCollapsibleNavBar(
-            activeTab = activeTab,
-            collapsed = navCollapsed,
-            reducedMotion = reducedMotion,
-            onSelectTab = { tab ->
-                activeTab = tab
-                navCollapsed = false
-                scrollAccum = 0f
-            },
-            onAddClick = {
-                viewModel.openAddSheet()
-            },
+        val hideNavBar = activeTab == VaultTab.Home &&
+            state.prefs.frontendMode == app.vaultmed.android.data.FrontendMode.CHAT &&
+            chatThreadOpen
+        AnimatedVisibility(
+            visible = !hideNavBar,
+            enter = if (reducedMotion) fadeIn(tween(0)) else slideInVertically(VaultMotionTokens.spatialDefault()) { it } + fadeIn(tween(160)),
+            exit = if (reducedMotion) fadeOut(tween(0)) else slideOutVertically(VaultMotionTokens.spatialFast()) { it } + fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp),
-        )
+        ) {
+            FloatingCollapsibleNavBar(
+                activeTab = activeTab,
+                collapsed = navCollapsed,
+                addOpen = state.showAddSheet,
+                reducedMotion = reducedMotion,
+                onSelectTab = { tab ->
+                    activeTab = tab
+                    if (tab != VaultTab.Home) chatThreadOpen = false
+                    navCollapsed = false
+                    scrollAccum = 0f
+                },
+                onAddClick = {
+                    viewModel.openAddSheet()
+                },
+            )
+        }
     }
 
     // Modals & Sheets
@@ -620,6 +649,7 @@ fun MainScreen(
 private fun FloatingCollapsibleNavBar(
     activeTab: VaultTab,
     collapsed: Boolean,
+    addOpen: Boolean,
     reducedMotion: Boolean,
     onSelectTab: (VaultTab) -> Unit,
     onAddClick: () -> Unit,
@@ -723,11 +753,22 @@ private fun FloatingCollapsibleNavBar(
 
                 items.forEachIndexed { slotIdx, (label, icon, onClick) ->
                     val selected = slotIdx == activeSlotIndex
+                    val isAddSlot = slotIdx == 2
                     val interaction = remember { MutableInteractionSource() }
                     val fg by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(if (reducedMotion) 0 else 160),
+                        targetValue = if (selected || (isAddSlot && addOpen)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = if (reducedMotion) tween(0) else VaultMotionTokens.effectsFast(),
                         label = "tabFg_$slotIdx",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.14f else 1f,
+                        animationSpec = if (reducedMotion) tween(0) else VaultMotionTokens.spatialBouncy(),
+                        label = "tabScale_$slotIdx",
+                    )
+                    val addRotation by animateFloatAsState(
+                        targetValue = if (isAddSlot && addOpen) 45f else 0f,
+                        animationSpec = if (reducedMotion) tween(0) else VaultMotionTokens.spatialDefault(),
+                        label = "addRot",
                     )
 
                     Column(
@@ -748,7 +789,13 @@ private fun FloatingCollapsibleNavBar(
                             imageVector = icon,
                             contentDescription = label,
                             tint = fg,
-                            modifier = Modifier.size(if (collapsed) 22.dp else 20.dp),
+                            modifier = Modifier
+                                .size(if (collapsed) 22.dp else 20.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                    rotationZ = addRotation
+                                },
                         )
                         AnimatedVisibility(
                             visible = !collapsed,

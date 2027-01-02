@@ -162,7 +162,7 @@ fun FamilyTab(
                     val medCount = state.activeMedicines.count { it.memberId == member.id }
                     val idx = state.snapshot.members.indexOf(member)
 
-                    StaggeredEntry(index = idx) {
+                    StaggeredEntry(index = idx, modifier = Modifier.animateItem()) {
                     VaultCard(onClick = { onViewMemberDocs(member.id) }) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

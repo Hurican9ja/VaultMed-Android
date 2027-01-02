@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +35,16 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -50,20 +55,26 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.vaultmed.android.BuildConfig
 import app.vaultmed.android.data.FrontendMode
 import app.vaultmed.android.ui.components.FrontendModeSwitcher
+import app.vaultmed.android.ui.components.SmoothIconSwap
+import app.vaultmed.android.ui.components.StaggeredEntry
 import app.vaultmed.android.ui.components.VaultCard
+import app.vaultmed.android.ui.components.VaultHaptics
 import app.vaultmed.android.ui.components.VaultIconSize
 import app.vaultmed.android.ui.components.VaultIconTile
 import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.VaultSpace
+import app.vaultmed.android.ui.components.vaultTactilePress
 import app.vaultmed.android.ui.main.VaultUiState
 import app.vaultmed.android.ui.theme.LocalVaultMedColors
 import java.text.SimpleDateFormat
@@ -196,6 +207,7 @@ fun SettingsTab(
         }
 
         item {
+            StaggeredEntry(index = 1) {
             VaultCard {
                 Text("Home Style", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -208,12 +220,14 @@ fun SettingsTab(
                     onSelect = onSelectFrontendMode,
                 )
             }
+            }
         }
 
         item {
+            StaggeredEntry(index = 2) {
             VaultCard {
                 ToggleRow(
-                    icon = Icons.Outlined.DarkMode,
+                    icon = if (darkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
                     title = "Clear Night",
                     subtitle = "High-contrast slate dark mode",
                     checked = darkTheme,
@@ -239,7 +253,7 @@ fun SettingsTab(
                 )
                 HorizontalDivider(color = vm.border)
                 ToggleRow(
-                    icon = Icons.Outlined.Fingerprint,
+                    icon = if (state.prefs.biometricLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                     title = "App Lock",
                     subtitle = if (biometricsSupported) "Fingerprint, face, or PIN on open" else "Set up a phone lock screen first",
                     checked = state.prefs.biometricLockEnabled,
@@ -256,12 +270,13 @@ fun SettingsTab(
                 )
                 HorizontalDivider(color = vm.border)
                 ToggleRow(
-                    icon = Icons.Outlined.VisibilityOff,
+                    icon = if (state.prefs.hideWidgetDetails) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                     title = "Private Home Widgets",
                     subtitle = "Hide medicine & visit names on widgets",
                     checked = state.prefs.hideWidgetDetails,
                     onToggle = onToggleHideWidgetDetails,
                 )
+            }
             }
         }
 
@@ -391,6 +406,7 @@ private fun ToggleRow(
     onToggle: (Boolean) -> Unit,
 ) {
     val vm = LocalVaultMedColors.current
+    val view = LocalView.current
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -401,18 +417,27 @@ private fun ToggleRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VaultSpace.Md),
         ) {
-            VaultIconTile(
-                icon = icon,
-                tint = MaterialTheme.colorScheme.primary,
-                containerColor = vm.subtle,
-            )
+            SmoothIconSwap(targetState = icon) { animatedIcon ->
+                VaultIconTile(
+                    icon = animatedIcon,
+                    tint = MaterialTheme.colorScheme.primary,
+                    containerColor = vm.subtle,
+                )
+            }
             Column {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.width(VaultSpace.Md))
-        Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                VaultHaptics.tick(view)
+                onToggle(it)
+            },
+            enabled = enabled,
+        )
     }
 }
 
@@ -424,12 +449,14 @@ private fun NavActionRow(
     onClick: () -> Unit,
 ) {
     val vm = LocalVaultMedColors.current
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .vaultTactilePress(interaction, scaleDown = 0.985f)
             .clip(RoundedCornerShape(VaultRadius.Control))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
             .padding(vertical = VaultSpace.Xs),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
