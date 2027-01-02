@@ -31,8 +31,8 @@ android {
     applicationId = "app.vaultmed.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 33
-    versionName = "1.3.12"
+    versionCode = 34
+    versionName = "1.3.13"
 
     val updateRepo = localProp("UPDATE_GITHUB_REPO")
     buildConfigField("String", "UPDATE_GITHUB_REPO", "\"$updateRepo\"")

@@ -1578,7 +1578,6 @@ private fun ChatThreadPane(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
                                         else Color.Transparent,
@@ -1690,7 +1689,6 @@ private fun ChatThreadPane(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
                                         else Color.Transparent,
@@ -1873,7 +1871,6 @@ private fun ChatThreadPane(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
                                         else Color.Transparent,
@@ -1927,7 +1924,6 @@ private fun ChatThreadPane(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (vm.isDark) 0.32f else 0.55f)
                                         else Color.Transparent,

@@ -7,7 +7,7 @@
 **Native Kotlin + Jetpack Compose companion app for [VaultMed](https://github.com/Hurican9ja/VaultMed) — private, offline-first, and $0/month.**
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v1.3.12-1791A4?style=flat-square&logo=android&logoColor=white" alt="Version v1.3.12" />
+  <img src="https://img.shields.io/badge/Version-v1.3.13-1791A4?style=flat-square&logo=android&logoColor=white" alt="Version v1.3.13" />
   <img src="https://img.shields.io/badge/APK-~4.7_MB-0C6170?style=flat-square" alt="APK ~4.7 MB" />
   <img src="https://img.shields.io/badge/Android-8.0+_(API_26–36)-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android API 26-36" />
   <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
@@ -153,7 +153,7 @@ VaultMed includes an optional built-in updater backed by GitHub Releases — com
 {
   "versionCode": 27,
   "versionName": "1.3.6",
-  "apkUrl": "https://github.com/YOUR_USER/VaultMed-Releases/releases/download/v1.3.12/VaultMed-v1.3.12.apk",
+  "apkUrl": "https://github.com/YOUR_USER/VaultMed-Releases/releases/download/v1.3.13/VaultMed-v1.3.13.apk",
   "sha256": "<lowercase-sha256-of-apk>",
   "sizeBytes": 4927551,
   "notes": "Release notes here"
