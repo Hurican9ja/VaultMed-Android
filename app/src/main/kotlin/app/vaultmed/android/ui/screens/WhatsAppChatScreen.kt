@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -661,8 +663,8 @@ private fun ChatInboxPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = VaultSpace.Lg)
-                .padding(top = VaultSpace.Md, bottom = VaultSpace.Sm),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(top = VaultSpace.Lg, bottom = VaultSpace.Md),
+            verticalArrangement = Arrangement.spacedBy(VaultSpace.Xs),
         ) {
             Text(
                 text = "Family Chats",
@@ -677,54 +679,59 @@ private fun ChatInboxPane(
             )
         }
 
-        // Clean search bar
-        Row(
+        // Clean search bar aligned flush to the 16dp screen rail
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = VaultSpace.Md)
-                .padding(bottom = VaultSpace.Sm)
-                .height(42.dp)
-                .clip(RoundedCornerShape(VaultRadius.Control))
-                .background(vm.subtle)
-                .border(1.dp, vm.border, RoundedCornerShape(VaultRadius.Control))
-                .padding(horizontal = VaultSpace.Md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+                .padding(horizontal = VaultSpace.Lg)
+                .padding(bottom = VaultSpace.Md),
         ) {
-            Icon(
-                Icons.Outlined.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-            Box(modifier = Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = "Search people or reports…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(VaultRadius.Pill))
+                    .background(vm.subtle)
+                    .border(1.dp, vm.border, RoundedCornerShape(VaultRadius.Pill))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
+            ) {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Search people or reports…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (query.isNotEmpty()) {
-                Icon(
-                    Icons.Outlined.Close,
-                    contentDescription = "Clear",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp).clickable { onQueryChange("") },
-                )
+                if (query.isNotEmpty()) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        contentDescription = "Clear",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp).clickable { onQueryChange("") },
+                    )
+                }
             }
         }
 
-        HorizontalDivider(color = vm.border)
+        HorizontalDivider(color = vm.border.copy(alpha = 0.7f))
 
         LazyColumn(
             contentPadding = PaddingValues(bottom = bottomInset),
@@ -734,34 +741,55 @@ private fun ChatInboxPane(
                 item(key = "sec_pinned") {
                     Text(
                         text = "PINNED",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = VaultSpace.Lg, vertical = 6.dp),
+                            .padding(start = VaultSpace.Lg, end = VaultSpace.Lg, top = 14.dp, bottom = 4.dp),
                     )
                 }
-                items(pinned, key = { it.id }) { t ->
-                    ChatInboxRow(meta = t, selected = t.id == activeId, onClick = { onSelectThread(t.id) })
+                itemsIndexed(pinned, key = { _, t -> t.id }) { idx, t ->
+                    ChatInboxRow(
+                        meta = t,
+                        selected = t.id == activeId,
+                        showDivider = idx < pinned.lastIndex,
+                        onClick = { onSelectThread(t.id) },
+                    )
                 }
             }
             if (family.isNotEmpty()) {
                 item(key = "sec_family") {
                     Text(
                         text = "FAMILY",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = VaultSpace.Lg, vertical = 6.dp),
+                            .padding(
+                                start = VaultSpace.Lg,
+                                end = VaultSpace.Lg,
+                                top = if (pinned.isNotEmpty()) 18.dp else 14.dp,
+                                bottom = 4.dp,
+                            ),
                     )
                 }
-                items(family, key = { it.id }) { t ->
-                    ChatInboxRow(meta = t, selected = t.id == activeId, onClick = { onSelectThread(t.id) })
+                itemsIndexed(family, key = { _, t -> t.id }) { idx, t ->
+                    ChatInboxRow(
+                        meta = t,
+                        selected = t.id == activeId,
+                        showDivider = idx < family.lastIndex,
+                        onClick = { onSelectThread(t.id) },
+                    )
                 }
             }
         }
@@ -772,6 +800,7 @@ private fun ChatInboxPane(
 private fun ChatInboxRow(
     meta: ChatThreadMeta,
     selected: Boolean,
+    showDivider: Boolean,
     onClick: () -> Unit,
 ) {
     val vm = LocalVaultMedColors.current
@@ -817,7 +846,7 @@ private fun ChatInboxRow(
                         .align(Alignment.BottomEnd)
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(MaterialTheme.colorScheme.background)
                         .padding(2.dp)
                         .clip(CircleShape)
                         .background(dot),
@@ -885,20 +914,33 @@ private fun ChatInboxRow(
                     Surface(
                         shape = RoundedCornerShape(VaultRadius.Pill),
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp),
                     ) {
-                        Text(
-                            text = meta.count.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 6.dp),
+                        ) {
+                            Text(
+                                text = meta.count.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
                 }
             }
         }
     }
-    HorizontalDivider(modifier = Modifier.padding(start = 76.dp), color = vm.border)
+    if (showDivider) {
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 76.dp, end = VaultSpace.Lg),
+            color = vm.border.copy(alpha = 0.65f),
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
