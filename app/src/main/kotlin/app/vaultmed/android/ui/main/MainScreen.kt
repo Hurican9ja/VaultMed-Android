@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -21,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,6 +93,7 @@ import app.vaultmed.android.data.StagedLocalFile
 import app.vaultmed.android.data.UploadQueueStore
 import app.vaultmed.android.data.VaultRepository
 import app.vaultmed.android.ui.components.VaultConfirmDialog
+import app.vaultmed.android.ui.components.VaultEaseOut
 import app.vaultmed.android.ui.components.VaultHaptics
 import app.vaultmed.android.ui.components.VaultMotionTokens
 import app.vaultmed.android.ui.components.VaultRadius
@@ -148,6 +151,28 @@ fun MainScreen(
     var showTourOverlay by remember { mutableStateOf(false) }
     var chatThreadOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Circular Dark Mode reveal wipe state (GPU-only Canvas veil)
+    val wipeProgress = remember { Animatable(0f) }
+    var wipeColor by remember { mutableStateOf(Color.Transparent) }
+    var wipeActive by remember { mutableStateOf(false) }
+    val triggerDarkModeWipe: () -> Unit = {
+        val nextDark = !darkTheme
+        if (reducedMotion || wipeActive) {
+            viewModel.setDarkTheme(nextDark)
+        } else {
+            wipeColor = if (nextDark) Color(0xFF0E1316) else Color(0xFFF6F9FA)
+            wipeActive = true
+            scope.launch {
+                wipeProgress.snapTo(0f)
+                wipeProgress.animateTo(0.55f, tween(210, easing = VaultEaseOut))
+                viewModel.setDarkTheme(nextDark)
+                wipeProgress.animateTo(1f, tween(250, easing = VaultEaseOut))
+                wipeActive = false
+                wipeProgress.snapTo(0f)
+            }
+        }
+    }
 
     // Zero-recomposition-spam scroll tracking: only flip Compose State when hysteresis threshold crosses!
     var navCollapsed by remember { mutableStateOf(false) }
@@ -404,7 +429,7 @@ fun MainScreen(
                         state = state,
                         darkTheme = darkTheme,
                         biometricsSupported = biometricsSupported,
-                        onToggleDarkTheme = { viewModel.setDarkTheme(!darkTheme) },
+                        onToggleDarkTheme = triggerDarkModeWipe,
                         onToggleLargeText = { viewModel.setLargeText(!state.prefs.largeText) },
                         onToggleBiometricLock = viewModel::setBiometricLock,
                         onToggleMedReminders = viewModel::setMedReminders,
@@ -481,6 +506,22 @@ fun MainScreen(
                     viewModel.openAddSheet()
                 },
             )
+        }
+
+        // Circular Dark Mode reveal wipe overlay
+        if (wipeActive) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val p = wipeProgress.value
+                val origin = Offset(size.width * 0.86f, size.height * 0.42f)
+                val maxR = kotlin.math.hypot(size.width, size.height)
+                val expand = (p / 0.55f).coerceIn(0f, 1f)
+                val fadeOut = if (p > 0.55f) 1f - ((p - 0.55f) / 0.45f) else 1f
+                drawCircle(
+                    color = wipeColor.copy(alpha = fadeOut * 0.94f),
+                    radius = maxR * expand,
+                    center = origin,
+                )
+            }
         }
     }
 

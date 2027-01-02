@@ -1,5 +1,15 @@
 package app.vaultmed.android.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.RestoreFromTrash
@@ -53,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.vaultmed.android.data.AllowedEmailDto
@@ -66,7 +78,9 @@ import app.vaultmed.android.data.foodNoteLabel
 import app.vaultmed.android.data.formatPrettyDate
 import app.vaultmed.android.data.timingLabel
 import app.vaultmed.android.ui.components.SlidingSegmentedPill
+import app.vaultmed.android.ui.components.StaggeredEntry
 import app.vaultmed.android.ui.components.VaultConfirmDialog
+import app.vaultmed.android.ui.components.VaultMotionTokens
 import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.VaultSpace
 import app.vaultmed.android.ui.theme.LocalVaultMedColors
@@ -129,7 +143,16 @@ fun MedicinesSheet(
                 onSelect = { tabIdx = it },
             )
 
-            when (tabIdx) {
+            AnimatedContent(
+                targetState = tabIdx,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + expandVertically(VaultMotionTokens.spatialFast())) togetherWith
+                        fadeOut(tween(110))
+                },
+                label = "medsTabTransition",
+            ) { activeTabIdx ->
+            Column(verticalArrangement = Arrangement.spacedBy(VaultSpace.Md)) {
+            when (activeTabIdx) {
                 0 -> {
                     val active = medicines.filter { it.active }
                     if (active.isEmpty()) {
@@ -288,6 +311,8 @@ fun MedicinesSheet(
                         }
                     }
                 }
+            }
+            }
             }
         }
     }
@@ -888,15 +913,27 @@ fun HelpGuideSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = VaultSpace.Lg)
                 .padding(bottom = VaultSpace.Xl),
-            verticalArrangement = Arrangement.spacedBy(VaultSpace.Md),
+            verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
         ) {
-            Text("Simple Guide", style = MaterialTheme.typography.headlineMedium)
-            HelpLine("Add a report", "Tap + in the bottom bar to scan with your camera or pick photos/PDFs. Works offline too!")
-            HelpLine("Share from WhatsApp", "Open any report in WhatsApp → Share → VaultMed to file it in one tap.")
-            HelpLine("Ask AI about records", "Type a question (e.g. \"latest blood sugar\") in the Home search box and tap Ask AI.")
-            HelpLine("Show Doctor Card", "Open Family → Doctor Card for a clear summary of conditions, active medicines, and recent reports.")
-            HelpLine("Medicine Reminders", "Turn on Daily Medicine Reminders in Settings for Morning, Afternoon & Night alerts.")
+            Text("Simple Guide", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            StaggeredEntry(index = 0) {
+                HelpLine("Add a report", "Tap + in the bottom bar to scan with your camera or pick photos/PDFs. Works offline too!", initiallyExpanded = true)
+            }
+            StaggeredEntry(index = 1) {
+                HelpLine("Share from WhatsApp", "Open any report in WhatsApp → Share → VaultMed to file it in one tap.")
+            }
+            StaggeredEntry(index = 2) {
+                HelpLine("Ask AI about records", "Type a question (e.g. \"latest blood sugar\") in the Home search box or inside any Chat thread.")
+            }
+            StaggeredEntry(index = 3) {
+                HelpLine("Show Doctor Card", "Open Family → Doctor Card for a crisp summary of conditions, active medicines, and recent reports.")
+            }
+            StaggeredEntry(index = 4) {
+                HelpLine("Medicine Reminders", "Turn on Daily Medicine Reminders in Settings for Morning, Afternoon & Night alerts.")
+            }
             if (onReplayTour != null) {
+                Spacer(Modifier.height(VaultSpace.Sm))
                 OutlinedButton(
                     onClick = {
                         onDismiss()
@@ -913,12 +950,53 @@ fun HelpGuideSheet(
 }
 
 @Composable
-private fun HelpLine(title: String, body: String) {
+private fun HelpLine(
+    title: String,
+    body: String,
+    initiallyExpanded: Boolean = false,
+) {
     val vm = LocalVaultMedColors.current
-    Surface(shape = RoundedCornerShape(12.dp), color = vm.subtle, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    val chevronRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = VaultMotionTokens.spatialFast(),
+        label = "helpChevron",
+    )
+    Surface(
+        shape = RoundedCornerShape(VaultRadius.Control),
+        color = vm.subtle,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(VaultRadius.Control))
+            .clickable { expanded = !expanded }
+            .animateContentSize(VaultMotionTokens.spatialDefault()),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Icon(
+                    Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp).rotate(chevronRot),
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(VaultMotionTokens.spatialDefault()) + fadeIn(tween(140)),
+                exit = shrinkVertically(VaultMotionTokens.spatialFast()) + fadeOut(tween(100)),
+            ) {
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 }

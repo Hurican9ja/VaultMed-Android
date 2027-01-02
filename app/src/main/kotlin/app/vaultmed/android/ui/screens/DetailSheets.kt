@@ -1,6 +1,7 @@
 package app.vaultmed.android.ui.screens
 
 import android.app.Activity
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
@@ -58,9 +59,11 @@ import app.vaultmed.android.data.docTypeLabel
 import app.vaultmed.android.data.foodNoteLabel
 import app.vaultmed.android.data.formatPrettyDate
 import app.vaultmed.android.data.timingLabel
+import app.vaultmed.android.ui.components.StaggeredEntry
 import app.vaultmed.android.ui.components.StatusKind
 import app.vaultmed.android.ui.components.StatusPill
 import app.vaultmed.android.ui.components.VaultConfirmDialog
+import app.vaultmed.android.ui.components.VaultMotionTokens
 import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.VaultSpace
 import app.vaultmed.android.ui.theme.LocalVaultMedColors
@@ -104,9 +107,11 @@ fun ReportDetailSheet(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = VaultSpace.Lg)
-                .padding(bottom = VaultSpace.Xl),
+                .padding(bottom = VaultSpace.Xl)
+                .animateContentSize(VaultMotionTokens.spatialDefault()),
             verticalArrangement = Arrangement.spacedBy(VaultSpace.Md),
         ) {
+            StaggeredEntry(index = 0) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = docTypeLabel(doc.docType),
@@ -126,6 +131,7 @@ fun ReportDetailSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
             }
 
             // Metadata Rows
@@ -379,7 +385,8 @@ fun DoctorCardSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = VaultSpace.Lg)
-                .padding(bottom = VaultSpace.Xl),
+                .padding(bottom = VaultSpace.Xl)
+                .animateContentSize(VaultMotionTokens.spatialDefault()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Surface(
