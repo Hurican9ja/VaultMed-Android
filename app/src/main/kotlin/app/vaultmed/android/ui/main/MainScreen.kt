@@ -1,7 +1,7 @@
 package app.vaultmed.android.ui.main
 
 import android.app.Activity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,6 +117,7 @@ import app.vaultmed.android.ui.viewer.ReportViewerDialog
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -323,13 +324,24 @@ fun MainScreen(
     val hasActiveFilter = state.searchQuery.isNotBlank() ||
         state.activeFilter != DocFilter.ALL ||
         state.selectedMemberId != null
-    BackHandler(enabled = activeTab != VaultTab.Home || hasActiveFilter) {
-        if (hasActiveFilter && activeTab == VaultTab.Home) {
-            viewModel.setSearchQuery("")
-            viewModel.setFilter(DocFilter.ALL)
-            viewModel.selectMember(null)
-        } else {
-            activeTab = VaultTab.Home
+    val backAnim = remember { Animatable(0f) }
+    var backSwipeEdge by remember { mutableIntStateOf(0) }
+    PredictiveBackHandler(enabled = activeTab != VaultTab.Home || hasActiveFilter) { progress ->
+        try {
+            progress.collect { event ->
+                backSwipeEdge = event.swipeEdge
+                backAnim.snapTo(event.progress)
+            }
+            backAnim.snapTo(0f)
+            if (hasActiveFilter && activeTab == VaultTab.Home) {
+                viewModel.setSearchQuery("")
+                viewModel.setFilter(DocFilter.ALL)
+                viewModel.selectMember(null)
+            } else {
+                activeTab = VaultTab.Home
+            }
+        } catch (_: CancellationException) {
+            backAnim.animateTo(0f, VaultMotionTokens.spatialFast())
         }
     }
 
@@ -371,7 +383,21 @@ fun MainScreen(
                     }
                 },
                 label = "tabTransition",
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = if (reducedMotion) 0f else backAnim.value
+                        if (p > 0f) {
+                            val s = 1f - 0.05f * p
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - 0.08f * p
+                            val dir = if (backSwipeEdge == 0) 1f else -1f
+                            translationX = dir * p * 24.dp.toPx()
+                            shape = RoundedCornerShape((p * 20f).dp)
+                            clip = true
+                        }
+                    },
             ) { tab ->
                 when (tab) {
                     VaultTab.Home -> HomeTab(

@@ -1,8 +1,9 @@
 package app.vaultmed.android.ui.screens
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -101,6 +102,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -118,6 +120,9 @@ import app.vaultmed.android.data.docTypeLabel
 import app.vaultmed.android.data.formatPrettyDate
 import app.vaultmed.android.ui.components.VaultEmptyState
 import app.vaultmed.android.ui.components.VaultIconTile
+import app.vaultmed.android.ui.components.VaultMotionTokens
+import app.vaultmed.android.ui.components.prefersReducedMotion
+import kotlinx.coroutines.CancellationException
 import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.VaultSpace
 import app.vaultmed.android.ui.main.VaultUiState
@@ -261,7 +266,7 @@ private fun isClinicEssential(doc: DocumentDto, pinnedAll: Set<String>): Boolean
 /**
  * Flagship adaptive WhatsApp-style Health Chat experience:
  * - Wide screens (>= 600dp): Split-pane Inbox on left + Thread on right.
- * - Phones (< 600dp): Smooth animated slide between Inbox and Thread with BackHandler.
+ * - Phones (< 600dp): Smooth animated slide between Inbox and Thread with PredictiveBackHandler.
  */
 @Composable
 fun WhatsAppChatScreen(
@@ -279,6 +284,7 @@ fun WhatsAppChatScreen(
     val context = LocalContext.current
     val vm = LocalVaultMedColors.current
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = remember { prefersReducedMotion(context) }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -459,8 +465,19 @@ fun WhatsAppChatScreen(
                 }
             }
         } else {
-            BackHandler(enabled = activeThreadId != null) {
-                activeThreadId = null
+            val threadBackAnim = remember { Animatable(0f) }
+            var threadBackEdge by remember { mutableIntStateOf(0) }
+            PredictiveBackHandler(enabled = activeThreadId != null) { progress ->
+                try {
+                    progress.collect { event ->
+                        threadBackEdge = event.swipeEdge
+                        threadBackAnim.snapTo(event.progress)
+                    }
+                    threadBackAnim.snapTo(0f)
+                    activeThreadId = null
+                } catch (_: CancellationException) {
+                    threadBackAnim.animateTo(0f, VaultMotionTokens.spatialFast())
+                }
             }
             AnimatedContent(
                 targetState = activeThread,
@@ -537,6 +554,19 @@ fun WhatsAppChatScreen(
                         topInset = topInset,
                         // Main floating nav bar hides inside an open thread on phones — zero double bottom bar!
                         bottomInset = bottomInset + 10.dp,
+                        modifier = Modifier.graphicsLayer {
+                            val p = if (reducedMotion) 0f else threadBackAnim.value
+                            if (p > 0f) {
+                                val s = 1f - 0.07f * p
+                                scaleX = s
+                                scaleY = s
+                                alpha = 1f - 0.12f * p
+                                val dir = if (threadBackEdge == 0) 1f else -1f
+                                translationX = dir * p * 56.dp.toPx()
+                                shape = RoundedCornerShape((p * 24f).dp)
+                                clip = true
+                            }
+                        },
                     )
                 }
             }
@@ -895,6 +925,7 @@ private fun ChatThreadPane(
     onOpenMedicines: () -> Unit,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
 ) {
     val vm = LocalVaultMedColors.current
     val scope = rememberCoroutineScope()
@@ -1038,7 +1069,7 @@ private fun ChatThreadPane(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .imePadding(),

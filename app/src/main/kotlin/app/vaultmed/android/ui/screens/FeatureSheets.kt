@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -400,14 +402,17 @@ fun MemberEditorSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(VaultMotionTokens.spatialDefault())
                 .padding(horizontal = VaultSpace.Lg)
                 .padding(bottom = VaultSpace.Xl),
             verticalArrangement = Arrangement.spacedBy(VaultSpace.Md),
         ) {
-            Text(
-                text = if (editing != null) "Edit Family Member" else "Add Family Member",
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            StaggeredEntry(index = 0) {
+                Text(
+                    text = if (editing != null) "Edit Family Member" else "Add Family Member",
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -458,7 +463,7 @@ fun MemberEditorSheet(
 // ═════════════════════════════════════════════════════════════════════════════
 // 3. EDIT REPORT METADATA & VISIBILITY SHEET
 // ═════════════════════════════════════════════════════════════════════════════
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EditReportSheet(
     doc: DocumentDto,
@@ -485,15 +490,22 @@ fun EditReportSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(VaultMotionTokens.spatialDefault())
                 .padding(horizontal = VaultSpace.Lg)
                 .padding(bottom = VaultSpace.Xl),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Edit Report", style = MaterialTheme.typography.headlineMedium)
+            StaggeredEntry(index = 0) {
+                Text("Edit Report", style = MaterialTheme.typography.headlineMedium)
+            }
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(types) { (key, label) ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                types.forEach { (key, label) ->
                     val sel = key == docType
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -598,47 +610,68 @@ fun TrashSheet(
                 .imePadding()
                 .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(VaultMotionTokens.spatialDefault())
                 .padding(horizontal = VaultSpace.Lg)
                 .padding(bottom = VaultSpace.Xl),
             verticalArrangement = Arrangement.spacedBy(VaultSpace.Md),
         ) {
-            Text("Recently Deleted", style = MaterialTheme.typography.headlineMedium)
+            StaggeredEntry(index = 0) {
+                Text("Recently Deleted", style = MaterialTheme.typography.headlineMedium)
+            }
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
             } else if (docs.isEmpty()) {
-                Text("Trash is empty.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StaggeredEntry(index = 1) {
+                    Text("Trash is empty.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             } else {
-                docs.forEach { doc ->
-                    Surface(shape = RoundedCornerShape(20.dp), color = vm.subtle, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                docs.forEachIndexed { idx, doc ->
+                    StaggeredEntry(index = (idx + 1).coerceAtMost(8)) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = vm.subtle,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(VaultMotionTokens.spatialDefault()),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(doc.displayTitle, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "${docTypeLabel(doc.docType)} · ${formatPrettyDate(doc.effectiveDate)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { onRestore(doc.id) }) {
-                                Icon(Icons.Outlined.RestoreFromTrash, contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            IconButton(onClick = { pendingPermanentDelete = doc }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete forever", tint = vm.alertFg)
-                            }
-                        }
-                        if (pendingPermanentDelete?.id == doc.id) {
-                            Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                                app.vaultmed.android.ui.components.HoldToDeleteButton(
-                                    label = "Hold to Delete Forever",
-                                    onConfirmed = {
-                                        onDeleteForever(doc)
-                                        pendingPermanentDelete = null
-                                    },
-                                )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(doc.displayTitle, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "${docTypeLabel(doc.docType)} · ${formatPrettyDate(doc.effectiveDate)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    IconButton(onClick = { onRestore(doc.id) }) {
+                                        Icon(Icons.Outlined.RestoreFromTrash, contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    IconButton(onClick = {
+                                        pendingPermanentDelete = if (pendingPermanentDelete?.id == doc.id) null else doc
+                                    }) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete forever", tint = vm.alertFg)
+                                    }
+                                }
+                                AnimatedVisibility(
+                                    visible = pendingPermanentDelete?.id == doc.id,
+                                    enter = expandVertically(VaultMotionTokens.spatialDefault()) + fadeIn(tween(140)),
+                                    exit = shrinkVertically(VaultMotionTokens.spatialFast()) + fadeOut(tween(100)),
+                                ) {
+                                    Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                                        app.vaultmed.android.ui.components.HoldToDeleteButton(
+                                            label = "Hold to Delete Forever",
+                                            onConfirmed = {
+                                                onDeleteForever(doc)
+                                                pendingPermanentDelete = null
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -682,22 +715,30 @@ fun AllowedEmailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .heightIn(max = 600.dp)
                 .verticalScroll(rememberScrollState())
+                .animateContentSize(VaultMotionTokens.spatialDefault())
                 .padding(horizontal = VaultSpace.Lg)
                 .padding(bottom = VaultSpace.Xl),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Accounts & Access", style = MaterialTheme.typography.headlineMedium)
+            StaggeredEntry(index = 0) {
+                Text("Accounts & Access", style = MaterialTheme.typography.headlineMedium)
+            }
 
-            if (!statusMessage.isNullOrBlank()) {
+            AnimatedVisibility(
+                visible = !statusMessage.isNullOrBlank(),
+                enter = expandVertically(VaultMotionTokens.spatialDefault()) + fadeIn(tween(140)),
+                exit = shrinkVertically(VaultMotionTokens.spatialFast()) + fadeOut(tween(100)),
+            ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = statusMessage,
+                        text = statusMessage.orEmpty(),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -856,7 +897,11 @@ fun AllowedEmailsSheet(
                         }
                     }
                 }
-                if (mergeSourceId != null) {
+                AnimatedVisibility(
+                    visible = mergeSourceId != null,
+                    enter = expandVertically(VaultMotionTokens.spatialDefault()) + fadeIn(tween(140)),
+                    exit = shrinkVertically(VaultMotionTokens.spatialFast()) + fadeOut(tween(100)),
+                ) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         members.filter { it.id != mergeSourceId }.forEach { m ->
                             val isTgt = mergeTargetId == m.id
@@ -875,12 +920,20 @@ fun AllowedEmailsSheet(
                         }
                     }
                 }
-                if (mergeSourceId != null && mergeTargetId != null) {
+                AnimatedVisibility(
+                    visible = mergeSourceId != null && mergeTargetId != null,
+                    enter = expandVertically(VaultMotionTokens.spatialDefault()) + fadeIn(tween(140)),
+                    exit = shrinkVertically(VaultMotionTokens.spatialFast()) + fadeOut(tween(100)),
+                ) {
                     app.vaultmed.android.ui.components.HoldToDeleteButton(
                         label = "Hold to Merge Profiles",
                         holdingLabel = "Merging…",
                         onConfirmed = {
-                            onMergeMembers(mergeSourceId!!, mergeTargetId!!)
+                            val src = mergeSourceId
+                            val tgt = mergeTargetId
+                            if (src != null && tgt != null) {
+                                onMergeMembers(src, tgt)
+                            }
                             mergeSourceId = null
                             mergeTargetId = null
                         },

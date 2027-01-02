@@ -3,10 +3,11 @@ package app.vaultmed.android.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -123,6 +124,7 @@ import app.vaultmed.android.ui.components.VaultConfirmDialog
 import app.vaultmed.android.ui.components.VaultEmptyState
 import app.vaultmed.android.ui.components.VaultIconSize
 import app.vaultmed.android.ui.components.VaultIconTile
+import app.vaultmed.android.ui.components.VaultMotionTokens
 import app.vaultmed.android.ui.components.VaultRadius
 import app.vaultmed.android.ui.components.VaultSearchBar
 import app.vaultmed.android.ui.components.VaultSectionHeader
@@ -132,6 +134,7 @@ import app.vaultmed.android.ui.components.rememberPerfTier
 import app.vaultmed.android.ui.main.VaultUiState
 import app.vaultmed.android.ui.theme.LocalVaultMedColors
 import app.vaultmed.android.ui.theme.categoryColors
+import kotlinx.coroutines.CancellationException
 import java.util.Calendar
 
 private data class BentoCategory(
@@ -233,12 +236,25 @@ fun HomeTab(
 ) {
     val vm = LocalVaultMedColors.current
     val haptic = LocalHapticFeedback.current
+    val homeContext = LocalContext.current
+    val reducedHome = remember { prefersReducedMotion(homeContext) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var showAllTimeline by rememberSaveable { mutableStateOf(false) }
     var pendingSwipeTrash by rememberSaveable { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = showAllTimeline) {
-        showAllTimeline = false
+    val timelineBackAnim = remember { Animatable(0f) }
+    var timelineBackEdge by remember { mutableIntStateOf(0) }
+    PredictiveBackHandler(enabled = showAllTimeline) { progress ->
+        try {
+            progress.collect { event ->
+                timelineBackEdge = event.swipeEdge
+                timelineBackAnim.snapTo(event.progress)
+            }
+            timelineBackAnim.snapTo(0f)
+            showAllTimeline = false
+        } catch (_: CancellationException) {
+            timelineBackAnim.animateTo(0f, VaultMotionTokens.spatialFast())
+        }
     }
 
     pendingSwipeTrash?.let { docId ->
@@ -365,7 +381,21 @@ fun HomeTab(
             ),
             // Variable Gestalt spacing rhythm handled explicitly per module zone below!
             verticalArrangement = Arrangement.spacedBy(VaultSpace.Sm),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = if (reducedHome || !showAllTimeline) 0f else timelineBackAnim.value
+                    if (p > 0f) {
+                        val s = 1f - 0.05f * p
+                        scaleX = s
+                        scaleY = s
+                        alpha = 1f - 0.08f * p
+                        val dir = if (timelineBackEdge == 0) 1f else -1f
+                        translationX = dir * p * 32.dp.toPx()
+                        shape = RoundedCornerShape((p * 20f).dp)
+                        clip = true
+                    }
+                },
         ) {
             if (!state.offlineNotice.isNullOrBlank()) {
                 item {

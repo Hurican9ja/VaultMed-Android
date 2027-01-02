@@ -4,12 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monochrome themed icon: rounded shield with cross cutout -->
+    <!-- Monochrome themed icon: rounded shield with cross cutout (matches foreground Google keyline & optical center) -->
     <group
-        android:translateX="4.32"
-        android:translateY="4.28"
-        android:scaleX="0.92"
-        android:scaleY="0.92">
+        android:translateX="14.04"
+        android:translateY="15.07"
+        android:scaleX="0.74"
+        android:scaleY="0.74">
         <path
             android:fillColor="#000000"
             android:fillType="evenOdd"
