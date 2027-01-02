@@ -287,10 +287,6 @@ fun HomeTab(
     if (mode == FrontendMode.CHAT) {
         WhatsAppChatScreen(
             state = state,
-            onSwitchToBento = {
-                onChatThreadOpenChanged(false)
-                onModeChange(FrontendMode.DEFAULT)
-            },
             onThreadOpenChanged = onChatThreadOpenChanged,
             onOpenDoc = onOpenDoc,
             onShareDoc = onShareDoc,
@@ -745,7 +741,7 @@ fun HomeTab(
                     VaultSectionHeader(
                         title = selectedMember?.let { "${it.fullName.substringBefore(" ")}'s Timeline (${scopedDocs.size})" }
                             ?: "Timeline (${scopedDocs.size})",
-                        actionLabel = "← Bento",
+                        actionLabel = "← Overview",
                         onActionClick = { showAllTimeline = false },
                     )
                 }

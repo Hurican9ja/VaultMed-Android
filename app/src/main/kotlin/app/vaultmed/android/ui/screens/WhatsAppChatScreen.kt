@@ -282,7 +282,6 @@ private fun isClinicEssential(doc: DocumentDto, pinnedAll: Set<String>): Boolean
 @Composable
 fun WhatsAppChatScreen(
     state: VaultUiState,
-    onSwitchToBento: () -> Unit,
     onThreadOpenChanged: (Boolean) -> Unit = {},
     onOpenDoc: (DocumentDto) -> Unit,
     onShareDoc: (DocumentDto) -> Unit,
@@ -413,13 +412,14 @@ fun WhatsAppChatScreen(
                 ChatInboxPane(
                     threads = threads,
                     activeId = resolvedThread?.id,
+                    memberCount = state.snapshot.members.size,
+                    docCount = state.snapshot.documents.size,
                     query = inboxQuery,
                     onQueryChange = { inboxQuery = it },
                     onSelectThread = { id ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         activeThreadId = id
                     },
-                    onSwitchToBento = onSwitchToBento,
                     topInset = topInset,
                     bottomInset = bottomInset + 88.dp,
                     modifier = Modifier.width(308.dp).fillMaxHeight(),
@@ -508,13 +508,14 @@ fun WhatsAppChatScreen(
                     ChatInboxPane(
                         threads = threads,
                         activeId = null,
+                        memberCount = state.snapshot.members.size,
+                        docCount = state.snapshot.documents.size,
                         query = inboxQuery,
                         onQueryChange = { inboxQuery = it },
                         onSelectThread = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             activeThreadId = id
                         },
-                        onSwitchToBento = onSwitchToBento,
                         topInset = topInset,
                         bottomInset = bottomInset + 96.dp,
                         modifier = Modifier.fillMaxSize(),
@@ -631,10 +632,11 @@ fun WhatsAppChatScreen(
 private fun ChatInboxPane(
     threads: List<ChatThreadMeta>,
     activeId: String?,
+    memberCount: Int,
+    docCount: Int,
     query: String,
     onQueryChange: (String) -> Unit,
     onSelectThread: (String) -> Unit,
-    onSwitchToBento: () -> Unit,
     topInset: androidx.compose.ui.unit.Dp,
     bottomInset: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
@@ -648,47 +650,31 @@ private fun ChatInboxPane(
     }
     val pinned = filtered.filter { it.isPinned }
     val family = filtered.filterNot { it.isPinned }
+    val summaryText = "$memberCount ${if (memberCount == 1) "member" else "members"} · $docCount ${if (docCount == 1) "report" else "reports"}"
 
     Column(
         modifier = modifier
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.background)
             .padding(top = topInset),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = VaultSpace.Lg, vertical = VaultSpace.Md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = VaultSpace.Lg)
+                .padding(top = VaultSpace.Md, bottom = VaultSpace.Sm),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Vault Chats",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Offline-first family timelines",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(VaultRadius.Pill),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(VaultRadius.Pill))
-                    .clickable(onClick = onSwitchToBento),
-            ) {
-                Text(
-                    text = "Bento",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
+            Text(
+                text = "Family Chats",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // Clean search bar
