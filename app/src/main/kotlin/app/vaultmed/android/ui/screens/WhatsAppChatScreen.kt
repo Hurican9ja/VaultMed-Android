@@ -3,7 +3,9 @@ package app.vaultmed.android.ui.screens
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -26,10 +28,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -44,6 +49,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -96,6 +103,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -106,8 +114,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -553,7 +564,8 @@ fun WhatsAppChatScreen(
                         onOpenMedicines = onOpenMedicines,
                         topInset = topInset,
                         // Main floating nav bar hides inside an open thread on phones — zero double bottom bar!
-                        bottomInset = bottomInset + 10.dp,
+                        // ChatThreadPane computes live navBar / IME insets cleanly.
+                        bottomInset = 0.dp,
                         modifier = Modifier.graphicsLayer {
                             val p = if (reducedMotion) 0f else threadBackAnim.value
                             if (p > 0f) {
@@ -1731,44 +1743,103 @@ private fun ChatThreadPane(
             }
         }
 
-        // Roomy WhatsApp-Style Floating Pill Composer (📎 tucked inside input for max typing width!)
-        Row(
+        // Single WhatsApp-style floating pill composer (Send tucked cleanly inside with concentric 5dp gap!)
+        val density = LocalDensity.current
+        val hapticComposer = LocalHapticFeedback.current
+        val imeOpen = WindowInsets.ime.getBottom(density) > 0
+        val navBarOnly = WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+        val composerBottomPad = if (imeOpen) 8.dp else (maxOf(navBarOnly, bottomInset) + 8.dp)
+        var composerFocused by remember { mutableStateOf(false) }
+
+        val canSend = draft.trim().isNotEmpty() && !state.aiQuestionBusy
+        val aiBusyHere = state.aiQuestionBusy && !noteMode
+        val sendBgColor by animateColorAsState(
+            targetValue = when {
+                canSend || aiBusyHere -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = if (vm.isDark) 0.11f else 0.07f)
+            },
+            animationSpec = tween(160),
+            label = "composerSendBg",
+        )
+        val sendIconColor by animateColorAsState(
+            targetValue = when {
+                canSend || aiBusyHere -> MaterialTheme.colorScheme.onPrimary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+            },
+            animationSpec = tween(160),
+            label = "composerSendIcon",
+        )
+        val sendScale by animateFloatAsState(
+            targetValue = if (canSend) 1f else 0.94f,
+            animationSpec = VaultMotionTokens.spatialBouncy(),
+            label = "composerSendScale",
+        )
+        val pillBorderColor by animateColorAsState(
+            targetValue = if (composerFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else vm.border,
+            animationSpec = tween(150),
+            label = "composerPillBorder",
+        )
+        val submitDraft = {
+            val text = draft.trim()
+            if (text.isNotEmpty() && !state.aiQuestionBusy) {
+                hapticComposer.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (noteMode) {
+                    onAddNote(text)
+                } else {
+                    onAskAiInThread(text, replyDoc)
+                    replyDoc = null
+                }
+                draft = ""
+            }
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .vaultChatWallpaper(vm.isDark)
-                .padding(start = VaultSpace.Sm, end = VaultSpace.Sm, top = 6.dp, bottom = bottomInset),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = composerBottomPad),
         ) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(VaultRadius.Pill))
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .clip(RoundedCornerShape(26.dp))
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, vm.border, RoundedCornerShape(VaultRadius.Pill))
-                    .padding(start = 6.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .border(1.dp, pillBorderColor, RoundedCornerShape(26.dp))
+                    .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                // Mode toggle (AI / Note)
                 Surface(
                     shape = CircleShape,
                     color = if (noteMode) vm.normalBg else MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .clickable { noteMode = !noteMode },
+                        .clickable {
+                            hapticComposer.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            noteMode = !noteMode
+                        },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             if (noteMode) Icons.Outlined.EditNote else Icons.Outlined.AutoAwesome,
                             contentDescription = if (noteMode) "Note mode" else "AI mode",
                             tint = if (noteMode) vm.normalFg else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 }
-                Box(modifier = Modifier.weight(1f)) {
+
+                // Multi-line text input (expands smoothly up to 4 lines)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .padding(horizontal = 4.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (draft.isEmpty()) {
                         Text(
                             text = if (noteMode) "Add caregiver note…" else "Ask AI about ${thread.title.substringBefore(" ")}…",
@@ -1781,13 +1852,26 @@ private fun ChatThreadPane(
                     BasicTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        singleLine = true,
+                        singleLine = false,
+                        maxLines = 4,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Send,
+                        ),
+                        keyboardActions = KeyboardActions(onSend = { submitDraft() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { composerFocused = it.isFocused },
                     )
                 }
-                IconButton(onClick = { attachOpen = !attachOpen }, modifier = Modifier.size(36.dp)) {
+
+                // Attach icon tucked right before Send (just like WhatsApp!)
+                IconButton(
+                    onClick = { attachOpen = !attachOpen },
+                    modifier = Modifier.size(38.dp),
+                ) {
                     Icon(
                         Icons.Outlined.AttachFile,
                         contentDescription = "Attach",
@@ -1795,38 +1879,35 @@ private fun ChatThreadPane(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = draft.trim().isNotEmpty() && !state.aiQuestionBusy) {
-                        val text = draft.trim()
-                        if (noteMode) {
-                            onAddNote(text)
-                        } else {
-                            onAskAiInThread(text, replyDoc)
-                            replyDoc = null
+
+                // Embedded concentric circular Send button (muted when empty, Lagoon active when text ready!)
+                Surface(
+                    shape = CircleShape,
+                    color = sendBgColor,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .graphicsLayer {
+                            scaleX = sendScale
+                            scaleY = sendScale
                         }
-                        draft = ""
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (state.aiQuestionBusy && !noteMode) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.Send,
-                            contentDescription = "Send",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        .clip(CircleShape)
+                        .clickable(enabled = canSend) { submitDraft() },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (aiBusyHere) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = sendIconColor,
+                            )
+                        } else {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.Send,
+                                contentDescription = if (canSend) "Send" else "Type a message to send",
+                                tint = sendIconColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
